@@ -34,7 +34,7 @@
 
 ## 2. בדיקות
 ```
-151 passed in 27.25s
+151 passed in 26.87s
 ```
 (129 הקודמות + 22 חדשות: רשימת המהלכים מכילה את מהלכי הסט, כל מהלך בה חוקי בקובלמון בשלוש הגדרות, כל מהלך נפוץ וחוקי נכלל, גיבוי <span dir="ltr">STAB</span> וכיסוי כשאין נתונים, ‏<span dir="ltr">Togetic</span> כבר לא <span dir="ltr">Counter</span> ל-<span dir="ltr">Garchomp</span>, דטרמיניזם, טביעת האצבע של "לפני ואחרי", הייצוא ל-Showdown כולל טקסט מדויק, ‏6 בלוקים, ‏<span dir="ltr">Mega</span> ו-<span dir="ltr">Tera</span>, ו-AppTest לייצוא בשלוש הלשוניות.)
 
