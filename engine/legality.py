@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .data_loader import GameData, toid
 
@@ -76,6 +76,12 @@ def allowed_species(data: GameData, settings: Settings) -> list[str]:
             continue
         out.append(sid)
     return out
+
+
+def opponent_species(data: GameData, settings: Settings) -> list[str]:
+    """Species an opponent may use (tab 3): every implemented species, legendaries and mythicals
+    included whatever the legendaries toggle says (it only limits recommendations). Server list applies."""
+    return allowed_species(data, replace(settings, legendaries=True))
 
 
 def parse_server_list(data: GameData, text: str) -> tuple[frozenset[str] | None, list[str]]:

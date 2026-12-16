@@ -162,7 +162,9 @@ STAT_KEYS = ["hp", "atk", "def", "spa", "spd", "spe"]
 MOVE_KEYS = ["name", "type", "category", "basePower", "accuracy", "priority", "target", "selfSwitch",
              "status", "volatileStatus", "sideCondition", "pseudoWeather", "weather", "terrain", "heal",
              "boosts", "multihit", "recoil", "drain", "ohko", "selfdestruct", "damage", "isNonstandard",
-             "secondary", "self", "willCrit", "forceSwitch", "breaksProtect", "stallingMove"]
+             "secondary", "self", "willCrit", "forceSwitch", "breaksProtect", "stallingMove",
+             # damage formula (Stage 2B): Body Press, Psyshock / Secret Sword, Foul Play
+             "overrideOffensiveStat", "overrideDefensiveStat", "overrideOffensivePokemon"]
 MOVE_FLAGS = ["charge", "recharge", "heal", "sound", "contact", "punch", "bite", "slicing", "pulse",
               "bullet", "futuremove", "protect"]
 
