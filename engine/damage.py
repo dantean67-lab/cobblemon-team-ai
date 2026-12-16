@@ -5,6 +5,7 @@ the average of the 16 damage rolls, STAB, type effectiveness (typechart.json) wi
 resist abilities in engine/types.py, and the item / ability modifiers in MODIFIERS below.
 Fixed-damage moves (data: "damage": "level") deal damage equal to the level.
 
+Slow Start is applied for the whole fight (it lasts 5 turns, which covers almost every 1v1).
 What is ignored on purpose: weather, terrain, critical hits, secondary effects (burn, stat drops
 from Draco Meteor, recoil ...), Tera, accuracy. Variable-power moves (basePower 0 in the data:
 Low Kick, Gyro Ball, Heavy Slam, Super Fang ...) use moves.VARIABLE_POWER_DEFAULT. A move with a
@@ -66,6 +67,7 @@ MODIFIERS: dict[str, dict] = {
     "multiscale": {"final_taken_full_hp": 0.5},
     "intimidate": {"foe_atk_stage": INTIMIDATE_STAGE},
     "truant": {"turns_per_attack": 2},
+    "slowstart": {"off": {"atk": 0.5}, "speed": 0.5},   # first 5 turns: most of any 1v1
     "thickfat": {"types": "engine.types"},
     "levitate": {"types": "engine.types"},
 }

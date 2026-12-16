@@ -145,3 +145,12 @@ def test_hits_to_ko():
     assert hits_to_ko(100, 34, 34) == 3
     assert hits_to_ko(100, 0, 0) == float("inf")
     assert hits_to_ko(100, 30, 60) == 3   # Multiscale: first hit halved
+
+
+def test_slow_start_halves_attack_and_speed(data):
+    gigas = F(data, "regigigas", 50, "Adamant", {"atk": 252, "spe": 252}, "slowstart")
+    normal = F(data, "regigigas", 50, "Adamant", {"atk": 252, "spe": 252}, "pressure")
+    target = F(data, "blissey", 50, "Bold", {"hp": 252, "def": 252}, "naturalcure")
+    ratio = avg_damage(data, gigas, target, "bodyslam") / avg_damage(data, normal, target, "bodyslam")
+    assert 0.45 < ratio < 0.55
+    assert speed(gigas) == speed(normal) // 2
