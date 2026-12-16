@@ -22,7 +22,8 @@ import time
 from dataclasses import dataclass, field
 
 from . import moves as mv
-from .damage import Fighter, avg_damage, damage_rolls, fighter, hits_to_ko, speed, type_factor
+from .damage import (Fighter, avg_damage, causes_indirect_damage, damage_rolls, fighter, hits_to_ko, speed,
+                     turns_for_hits, type_factor)
 from .data_loader import GameData
 from .search import TeamResult, build_team
 from .legality import Settings
@@ -56,6 +57,7 @@ class Plan:
     max_first: int            # highest roll of the first hit
     priority: int
     eff: float                # type effectiveness incl. the defender's ability (0 = immune)
+    residual: bool = False    # a status / hazard move that KOs a 1-HP defender (Shedinja)
 
 
 @dataclass
@@ -84,13 +86,15 @@ class Battler:
     f: Fighter
     speed: int
     moves: tuple[str, ...]    # damaging moves it may use
+    residual: tuple[str, ...] = ()   # moves that cause indirect damage (KO a 1-HP defender)
 
 
 def battler(data: GameData, s: PokemonSet, level: int) -> Battler:
     f = fighter(data, s, level)
     usable = tuple(m for m in s.moves if mv.is_damaging(data.moves[m]) and not mv.is_unusable(m, data.moves[m])
                    and "charge" not in data.moves[m].get("flags", ()))
-    return Battler(set=s, f=f, speed=speed(f), moves=usable)
+    residual = tuple(m for m in s.moves if causes_indirect_damage(data.moves[m]))
+    return Battler(set=s, f=f, speed=speed(f), moves=usable, residual=residual)
 
 
 def best_plan(data: GameData, a: Battler, d: Battler) -> Plan:
@@ -100,13 +104,19 @@ def best_plan(data: GameData, a: Battler, d: Battler) -> Plan:
         rolls = damage_rolls(data, a.f, d.f, m)
         first = sum(rolls) / len(rolls)
         later = avg_damage(data, a.f, d.f, m, def_full_hp=False) if multiscale else first
-        hits = hits_to_ko(d.f.hp, first, later)
+        hits = turns_for_hits(a.f, hits_to_ko(d.f.hp, first, later))
         pri = data.moves[m].get("priority", 0)
         key = (hits, -pri, -first, m)
         if best_key is None or key < best_key:
             eff, ab = type_factor(data, data.moves[m]["type"], d.f)
             best_key = key
             best = Plan(m, hits, first, later, rolls[-1], pri, eff * ab)
+    if d.f.hp == 1:  # Shedinja: any indirect damage (Toxic, Will-O-Wisp, Stealth Rock ...) is a KO
+        for m in a.residual:
+            pri = data.moves[m].get("priority", 0)
+            key = (1, -pri, -1, m)
+            if best_key is None or key < best_key:
+                best_key, best = key, Plan(m, 1, 1.0, 1.0, 1, pri, 1.0, residual=True)
     if best is None or best.hits == math.inf:
         return Plan(best.move if best else None, math.inf, 0.0, 0.0, 0, 0, best.eff if best else 0.0)
     return best
@@ -165,12 +175,18 @@ def _hits_he(n: float) -> str:
 def explain_he(data: GameData, m: Matchup, ltr=lambda s: s) -> str:
     """Always covers type (the key move), speed and hits-to-KO, plus the switch-in damage.
     Example: "Earthquake פוגע פי 2 · מהיר יותר (169 מול 135) · KO ב-2 מכות · מקבל עד 38%"."""
+    return " · ".join(explain_parts_he(data, m, ltr))
+
+
+def explain_parts_he(data: GameData, m: Matchup, ltr=lambda s: s) -> list[str]:
     parts = []
     if m.mine.move is None:
         parts.append("אין לו מהלך תוקף")
     else:
         name = ltr(data.moves[m.mine.move]["name"])
-        if m.mine.eff == 0:
+        if m.mine.residual:
+            parts.append(f"{name} מפיל אותו (יש לו רק 1 HP)")
+        elif m.mine.eff == 0:
             parts.append(f"{name} לא משפיע עליו")
         elif m.mine.eff == 1:
             parts.append(f"{name} פוגע רגיל (פי 1)")
@@ -191,7 +207,7 @@ def explain_he(data: GameData, m: Matchup, ltr=lambda s: s) -> str:
         parts.append("היריב לא פוגע בו")
     else:
         parts.append(f"מקבל עד {min(round(m.switch_pct), 999)}% מ-{ltr(data.moves[m.theirs.move]['name'])}")
-    return " · ".join(parts)
+    return parts
 
 
 # ---------------------------------------------------------------------------------------------
@@ -302,5 +318,5 @@ def analyze(data: GameData, opponents: list[PokemonSet], candidates: list[Pokemo
                             unbeaten=unbeaten, timings={"matchups": t_mu, "team": team.elapsed})
 
 
-__all__ = ["Matchup", "Plan", "matchup", "explain_he", "analyze", "OpponentAnalysis", "COUNTER_MAX_PCT",
+__all__ = ["Matchup", "Plan", "matchup", "explain_he", "explain_parts_he", "analyze", "OpponentAnalysis", "COUNTER_MAX_PCT",
            "MATCHUP_WEIGHTS", "TEAM_WEIGHTS"]

@@ -71,3 +71,44 @@ def test_tab2_must_include_with_mega_on():
     assert not at.exception
     members = at.session_state["tab2_result"][2].members
     assert "lopunny" in [m.species for m in members]
+
+
+def test_tab3_demo_opponent_smoke():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert "tab3_result" not in at.session_state
+    at.button(key="t3_demo").click().run()
+    assert not at.exception
+    opp = at.multiselect(key="t3_opp").value
+    assert len(opp) == 6 and "zapdos" in opp          # a legendary opponent while the toggle is off
+    assert "tab3_result" not in at.session_state      # nothing is computed before "נתח יריב"
+    at.button(key="t3_go").click().run()
+    assert not at.exception
+    _settings, inputs, a = at.session_state["tab3_result"]
+    assert inputs[0] == tuple(opp) and len(a.team.members) == 6 and a.unbeaten == []
+    html = "".join(m.value for m in at.markdown)
+    assert html.count('class="opp-head"') == 6
+    assert html.count('class="ctr"') == 18             # 3 counters per opponent
+    assert html.count('class="poke-card"') == 6
+    assert 'class="hm mx"' in html and 'class="rk"' in html
+    assert len(at.expander) == 6
+    # the other tabs were not computed
+    assert "tab1_result" not in at.session_state and "tab2_result" not in at.session_state
+
+
+def test_tab3_my_pokemon_only():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    at.checkbox(key="t3_mine").check().run()
+    assert any("הקבוצה שלי" in i.value for i in at.info)   # empty selection: points to tab 1
+    at.button(key="t3_demo").click().run()
+    at.button(key="t3_go").click().run()
+    assert not at.exception and "tab3_result" not in at.session_state
+    # pick my Pokémon in tab 1, then analyze with "my Pokémon only"
+    at.button(key="demo").click().run()
+    mine = set(at.session_state["my_selection"])
+    at.button(key="t3_go").click().run()
+    assert not at.exception
+    _s, inputs, a = at.session_state["tab3_result"]
+    assert inputs[1] is True and {m.species for m in a.team.members} <= mine

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cached_property
 
 from . import moves as mv
 from .data_loader import GameData
@@ -44,6 +45,7 @@ INTIMIDATE_STAGE = -1
 #   "speed": x          battle Speed multiplier (Choice Scarf)
 #   "foe_atk_stage": n  the opponent's Atk stage when the holder enters (Intimidate)
 #   "nfe_only": True    only works if the holder can still evolve (Eviolite)
+#   "turns_per_attack": n   the holder attacks only every n-th turn (Truant); used by engine/matchup.py
 #   "types": "engine.types"  the effect lives in engine/types.py ABILITY_TYPE_MODIFIERS (immunity /
 #                       resistance abilities: Levitate, Thick Fat, Flash Fire ...), applied here too.
 # ---------------------------------------------------------------------------------------------
@@ -63,6 +65,7 @@ MODIFIERS: dict[str, dict] = {
     "furcoat": {"def": {"def": 2.0}},
     "multiscale": {"final_taken_full_hp": 0.5},
     "intimidate": {"foe_atk_stage": INTIMIDATE_STAGE},
+    "truant": {"turns_per_attack": 2},
     "thickfat": {"types": "engine.types"},
     "levitate": {"types": "engine.types"},
 }
@@ -112,6 +115,24 @@ class Fighter:
     def hp(self) -> int:
         return self.stats["hp"]
 
+    @cached_property
+    def mods(self) -> dict:
+        """This battler's MODIFIERS entries (held item, then ability) merged once, for speed."""
+        out = {"off": {}, "def": {}, "final": [], "taken_full_hp": None, "stab": 1.5, "bp": None,
+               "foe_atk_stage": 0}
+        for key in (self.item, self.ability):
+            e = _entry(key, {"nfe": self.nfe})
+            for k in ("off", "def"):
+                for stat, x in e.get(k, {}).items():
+                    out[k].setdefault(stat, []).append(x)
+            if "final" in e:
+                out["final"].append(e["final"])
+            for src, dst in (("final_taken_full_hp", "taken_full_hp"), ("stab", "stab"), ("bp", "bp"),
+                             ("foe_atk_stage", "foe_atk_stage")):
+                if src in e:
+                    out[dst] = e[src]
+        return out
+
 
 def fighter(data: GameData, s, level: int) -> Fighter:
     """s: a PokemonSet (uses its battle form: Mega forme types / stats when Mega)."""
@@ -127,6 +148,23 @@ def speed(f: Fighter) -> int:
         if x:
             spe = math.floor(spe * x)
     return spe
+
+
+def turns_for_hits(f: Fighter, hits: float) -> float:
+    """Turns needed to land `hits` attacks (Truant: every other turn -> 2 * hits - 1)."""
+    n = MODIFIERS.get(f.ability, {}).get("turns_per_attack", 1)
+    return hits if n == 1 or hits == math.inf else hits + (n - 1) * (hits - 1)
+
+
+def causes_indirect_damage(m: dict) -> bool:
+    """A move that hurts without a damage roll, read from the move data: burn / poison / toxic status
+    (Toxic, Will-O-Wisp), Leech Seed, Sandstorm, and entry hazards that damage (all but Sticky Web).
+    Only used against 1-HP battlers (Shedinja), where any indirect damage is a KO."""
+    if m.get("status") in ("brn", "psn", "tox") and m["category"] == "Status":
+        return True
+    if m.get("volatileStatus") == "leechseed" or m.get("weather") == "Sandstorm":
+        return True
+    return m.get("target") == "foeSide" and bool(m.get("sideCondition")) and m["sideCondition"] != "stickyweb"
 
 
 def hits_of(m: dict) -> int:
@@ -161,7 +199,7 @@ def _type_steps(x: int, eff: float) -> int:
 
 def atk_stage(owner: Fighter, other: Fighter, intimidate: bool) -> int:
     """Atk stage of `owner` after `other` came in (Intimidate)."""
-    return _entry(other.ability).get("foe_atk_stage", 0) if intimidate else 0
+    return other.mods["foe_atk_stage"] if intimidate else 0
 
 
 def damage_rolls(data: GameData, attacker: Fighter, defender: Fighter, move_id: str,
@@ -185,7 +223,7 @@ def damage_rolls(data: GameData, attacker: Fighter, defender: Fighter, move_id: 
 
     # base power
     bp = m.get("basePower") or mv.VARIABLE_POWER_DEFAULT
-    tech = _entry(attacker.ability).get("bp")
+    tech = attacker.mods["bp"]
     if tech and bp <= tech[0]:
         bp = modify(bp, _m4096(tech[1]))
 
@@ -198,8 +236,7 @@ def damage_rolls(data: GameData, attacker: Fighter, defender: Fighter, move_id: 
         stage = atk_stage(off_owner, defender if off_owner is attacker else attacker, intimidate)
         if stage:
             attack = math.floor(attack * stage_mult(stage))
-    off_mods = [x for key in (attacker.item, attacker.ability)
-                if (x := _entry(key, {"nfe": attacker.nfe}).get("off", {}).get(off_key))]
+    off_mods = list(attacker.mods["off"].get(off_key, ()))
     if ab_type != 1:  # Thick Fat / Heatproof / Dry Skin ... (resistance abilities from engine/types.py)
         off_mods.append(ab_type)
     if off_mods:
@@ -208,8 +245,7 @@ def damage_rolls(data: GameData, attacker: Fighter, defender: Fighter, move_id: 
     # defensive stat (Psyshock hits Def)
     def_key = m.get("overrideDefensiveStat") or ("spd" if special else "def")
     defense = defender.stats[def_key]
-    def_mods = [x for key in (defender.item, defender.ability)
-                if (x := _entry(key, {"nfe": defender.nfe}).get("def", {}).get(def_key))]
+    def_mods = defender.mods["def"].get(def_key, ())
     if def_mods:
         defense = modify(defense, chain(def_mods))
     defense = max(defense, 1)
@@ -218,12 +254,9 @@ def damage_rolls(data: GameData, attacker: Fighter, defender: Fighter, move_id: 
 
     stab = 1.0
     if m["type"] in attacker.types:
-        stab = _entry(attacker.ability).get("stab", 1.5)
-    final_mods = []
-    x = _entry(attacker.item).get("final")
-    if x:
-        final_mods.append(x)
-    x = _entry(defender.ability).get("final_taken_full_hp")
+        stab = attacker.mods["stab"]
+    final_mods = list(attacker.mods["final"])
+    x = defender.mods["taken_full_hp"]
     if x and def_full_hp:
         final_mods.append(x)
     if eff > 1 and defender.ability in ABILITY_SE_MODIFIERS:  # Filter / Solid Rock / Prism Armor

@@ -97,6 +97,36 @@ th.tot-w { color: #ff8a80; } th.tot-r { color: #81e6a1; }
 .summary { background: #1c2230; border: 1px solid #2c3446; border-radius: 12px; padding: 10px 14px; direction: rtl; line-height: 1.8; }
 .ok { color: #81e6a1; font-weight: 700; } .bad { color: #ff8a80; font-weight: 700; }
 
+/* tab 3: opponent blocks, counters, ranking, matchup matrix */
+.opp-head { display: flex; gap: 10px; align-items: center; direction: rtl; }
+.opp-head img { width: 64px; height: 64px; flex: 0 0 64px; image-rendering: pixelated; background: rgba(255,255,255,0.05); border-radius: 12px; }
+.set-note { font-size: 0.8rem; opacity: 0.75; margin-top: 6px; }
+.ctr-list { direction: rtl; display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.ctr { display: flex; gap: 8px; align-items: flex-start; background: rgba(255,255,255,0.04); border-radius: 10px; padding: 5px 7px; }
+.ctr img { width: 48px; height: 48px; flex: 0 0 48px; image-rendering: pixelated; }
+.ctr-body { min-width: 0; }
+.ctr-name { font-weight: 700; }
+.ctr-why { font-size: 0.84rem; opacity: 0.9; line-height: 1.5; overflow-wrap: anywhere; }
+.mu-chip { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: 0.74rem; font-weight: 700; margin-inline-start: 4px; color: #fff; vertical-align: middle; }
+.mu-counter { background: #1b6e42; } .mu-check { background: #6b8a1f; } .mu-bad { background: #8c2f2a; }
+.seg { display: inline-block; }
+.why-extra { background: rgba(130,220,160,0.10); }
+table.rk { border-collapse: collapse; width: 100%; direction: rtl; font-size: 0.86rem; }
+table.rk th, table.rk td { padding: 3px 6px; border-bottom: 1px solid #2a3142; text-align: center; white-space: nowrap; }
+table.rk th { background: #1c2230; }
+table.rk td.rk-name { text-align: right; }
+table.rk td.rk-name img { width: 36px; height: 36px; vertical-align: middle; image-rendering: pixelated; margin-inline-end: 4px; }
+table.hm.mx td { font-size: 0.86rem; min-width: 3.2rem; }
+table.hm.mx td.mem { min-width: 4.6rem; }
+table.hm.mx td.mem img { width: 40px; height: 40px; image-rendering: pixelated; display: block; margin: 0 auto; }
+table.hm.mx td.mem .hm-name { font-size: 0.68rem; max-width: 74px; overflow: hidden; text-overflow: ellipsis; direction: ltr; margin: 0 auto; }
+.mx-sep { opacity: 0.6; padding: 0 2px; }
+td.mx-counter { background: #1b6e42; color: #fff; } td.mx-check { background: #6b8a1f; color: #fff; }
+td.mx-bad { background: #8c2f2a; color: #fff; }
+table.hm.mx td.tot-r { left: 0; }
+.st-key-t3_opps [data-testid="stHorizontalBlock"] { flex-direction: row-reverse; }
+.mx-legend { font-size: 0.82rem; opacity: 0.9; line-height: 1.9; }
+
 @media (max-width: 640px) {
   .block-container { padding-left: 0.6rem; padding-right: 0.6rem; }
   h1 { font-size: 1.7rem !important; }

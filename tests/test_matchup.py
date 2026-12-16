@@ -160,3 +160,24 @@ def test_under_one_second(data, which, default_settings, default_candidates, all
     t = time.perf_counter()
     analyze(data, opp, cands, settings.level)
     assert time.perf_counter() - t < 1.0
+
+
+def test_one_hp_battler_is_ko_by_indirect_damage(data):
+    """Shedinja (1 HP, Wonder Guard) can't be hit by Toxapex's Gunk Shot or Kingambit's attacks, but Toxapex
+    carries Toxic: any indirect damage is a KO for a 1-HP Pokémon, so Toxapex wins. Kingambit's set has no
+    such move, so there Shedinja still walls it."""
+    m = _m(data, "shedinja", "toxapex")
+    assert m.theirs.residual and m.theirs.move == "toxic" and m.theirs.hits == 1
+    assert m.label == "bad"
+    assert _m(data, "shedinja", "kingambit").theirs.hits == math.inf
+
+
+def test_truant_attacks_every_other_turn(data):
+    from dataclasses import replace
+
+    from engine.damage import turns_for_hits
+    from engine.matchup import battler
+    b = battler(data, build_set(data, "slaking", Settings()), 50)
+    assert b.f.ability == "truant"
+    assert [turns_for_hits(b.f, h) for h in (1, 2, 3)] == [1, 3, 5]
+    assert turns_for_hits(replace(b.f, ability="pressure"), 3) == 3

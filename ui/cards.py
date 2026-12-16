@@ -49,7 +49,7 @@ def evs_text(evs: dict) -> str:
     return " / ".join(f"{evs[k]} {STAT_LABEL[k]}" for k in STAT_KEYS if evs.get(k))
 
 
-def card_html(data: GameData, s: PokemonSet, contribution: dict | None, level: int) -> str:
+def card_html(data: GameData, s: PokemonSet, contribution: dict | None, level: int, extra: str | None = None) -> str:
     form = data.species[s.form]
     badges = "".join(type_badge(t) for t in s.types)
     if s.gmax:
@@ -74,6 +74,8 @@ def card_html(data: GameData, s: PokemonSet, contribution: dict | None, level: i
     stat_grid = '<div class="stats">' + "".join(
         f"<div><span>{STAT_LABEL[k]}</span>{stats[k]}</div>" for k in STAT_KEYS) + "</div>"
     why = f'<div class="why">💡 {why_line(contribution)}</div>' if contribution else ""
+    if extra:
+        why += f'<div class="why why-extra">{extra}</div>'
     return (f'<div class="poke-card"><div class="pc-head">{img_tag(form, s.name)}<div>'
             f'<div class="pc-name">{ltr(s.name)}</div><div class="badge-row">{badges}</div>'
             f'<span class="role">{ROLE_HE.get(s.role, s.role)}</span></div></div>'
@@ -82,8 +84,10 @@ def card_html(data: GameData, s: PokemonSet, contribution: dict | None, level: i
             f'<div class="moves">{"".join(moves)}</div>{why}</div>')
 
 
-def cards_grid_html(data: GameData, members: list[PokemonSet], contributions: list[dict], level: int) -> str:
-    cards = [card_html(data, s, c, level) for s, c in zip(members, contributions)]
+def cards_grid_html(data: GameData, members: list[PokemonSet], contributions: list[dict], level: int,
+                    extras: list[str] | None = None) -> str:
+    extras = extras or [None] * len(members)
+    cards = [card_html(data, s, c, level, e) for s, c, e in zip(members, contributions, extras)]
     return f'<div class="card-grid">{"".join(cards)}</div>'
 
 

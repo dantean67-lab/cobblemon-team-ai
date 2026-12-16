@@ -1,15 +1,18 @@
-"""Cobblemon Team AI — בונה הקבוצות לקובלמון (Stage 2A: tabs 1 and 2, no LLM)."""
+"""Cobblemon Team AI — בונה הקבוצות לקובלמון (Stage 2B: tabs 1, 2 and 3, no LLM)."""
 from __future__ import annotations
 
 import streamlit as st
 
 from engine.data_loader import GameData, load_data
-from engine.legality import Settings, allowed_species
+from engine.legality import Settings, allowed_species, opponent_species
+from engine.matchup import analyze, opponent_sets
 from engine.scoring import make_profile, style_weights
 from engine.search import build_team
 from engine.sets import build_candidates
 from ui.cards import cards_grid_html, sprite_grid_html
 from ui.heatmap import heatmap_html, summary_html
+from ui.matchup_view import (MATRIX_LEGEND, assumed_set_html, counters_html, matrix_html, opp_head_html,
+                             ranking_html, wins_line)
 from ui.rtl_css import inject_css, ltr
 from ui.sidebar import render_sidebar
 
@@ -37,6 +40,17 @@ MY_POKEMON = "my_pokemon"          # tab 1 multiselect widget value
 MY_SELECTION = "my_selection"      # plain copy of the tab 1 selection (Stage 2B reads it as "my Pokémon")
 TAB1_RESULT = "tab1_result"        # (settings, inputs, TeamResult) of the last tab 1 build
 TAB2_RESULT = "tab2_result"        # (settings, inputs, TeamResult) of the last tab 2 build
+TAB3_RESULT = "tab3_result"        # (settings, inputs, OpponentAnalysis) of the last tab 3 analysis
+OPP_PICK = "t3_opp"                # tab 3 opponent multiselect
+
+# A varied demo opponent: Ground/Dragon, Ghost/Dragon, Poison/Water, Dark/Steel, Bug/Fire and a
+# legendary Electric/Flying (opponents may be legendary even when the legendaries toggle is off).
+OPP_DEMO = ["garchomp", "dragapult", "toxapex", "kingambit", "volcarona", "zapdos"]
+
+
+@st.cache_resource(show_spinner=False, max_entries=32)
+def get_opponent_sets(settings: Settings, species: tuple[str, ...]):
+    return opponent_sets(get_data(), list(species), settings)
 
 
 def load_demo(allowed: list[str]) -> None:
@@ -140,6 +154,95 @@ def tab_from_scratch(data: GameData, settings: Settings) -> None:
     st.caption(f"נבדקו {result.pool_size} פוקימונים מותרים.")
 
 
+def load_opp_demo(options: list[str]) -> None:
+    ok = set(options)
+    st.session_state[OPP_PICK] = [s for s in OPP_DEMO if s in ok]
+
+
+def tab_vs_opponent(data: GameData, settings: Settings) -> None:
+    options = opponent_species(data, settings)
+    allowed = allowed_species(data, settings)
+    if OPP_PICK in st.session_state:  # drop opponents the server list removed
+        st.session_state[OPP_PICK] = [s for s in st.session_state[OPP_PICK] if s in set(options)]
+    st.markdown("בחרו את הקבוצה של היריב, והמנוע ימצא מי מנצח כל אחד מהם ויבנה קבוצה של 6 נגדו.")
+    opp = st.multiselect("קבוצת היריב (1 עד 6)", options=options, key=OPP_PICK, max_selections=6,
+                         format_func=lambda sid: data.species[sid]["name"], placeholder="חפשו פוקימון באנגלית…",
+                         help="כל הפוקימונים שקיימים בקובלמון, כולל אגדיים ומיתיים. "
+                              "המתג של האגדיים משפיע רק על מה שהמנוע ממליץ לכם.")
+    if opp:
+        st.markdown(sprite_grid_html(data, opp), unsafe_allow_html=True)
+    mine_only = st.checkbox("רק הפוקימונים שלי", key="t3_mine",
+                            help="המנוע ימליץ רק מתוך הפוקימונים שבחרתם בלשונית \"הקבוצה שלי\".")
+    allowed_set = set(allowed)
+    my = sorted(s for s in st.session_state.get(MY_SELECTION, []) if s in allowed_set)
+    if mine_only and not my:
+        st.info("עוד לא בחרתם פוקימונים. עברו ללשונית \"הקבוצה שלי\", בחרו את הפוקימונים שיש לכם, "
+                "וחזרו לכאן.")
+    c1, c2 = st.columns(2)
+    c1.button("טען יריב לדוגמה", key="t3_demo", on_click=load_opp_demo, args=(options,),
+              use_container_width=True)
+    go = c2.button("נתח יריב", key="t3_go", type="primary", use_container_width=True)
+
+    inputs = (tuple(opp), mine_only, tuple(my) if mine_only else ())
+    if go:  # the only place tab 3 recomputes
+        if not opp:
+            st.warning("בחרו לפחות פוקימון אחד של היריב (או לחצו על \"טען יריב לדוגמה\").")
+        elif mine_only and not my:
+            st.warning("אין פוקימונים לבחור מהם: בחרו אותם בלשונית \"הקבוצה שלי\" או בטלו את \"רק הפוקימונים שלי\".")
+        else:
+            with st.spinner("מנתח את היריב…"):
+                pool = my if mine_only else allowed
+                cands = get_candidates(settings, tuple(sorted(pool)))
+                result = analyze(data, get_opponent_sets(settings, tuple(opp)), cands, settings.level)
+            st.session_state[TAB3_RESULT] = (settings, inputs, result)
+
+    res = st.session_state.get(TAB3_RESULT)
+    if not res:
+        return
+    res_settings, res_inputs, a = res
+    if res_settings != settings or res_inputs != inputs:
+        st.info("ההגדרות, היריב או \"רק הפוקימונים שלי\" השתנו — לחצו שוב על \"נתח יריב\" כדי לעדכן.")
+    level = res_settings.level
+    n_opp = len(a.opponents)
+
+    st.subheader("מי מנצח כל יריב")
+    st.caption("לכל פוקימון של היריב: 3 הפוקימונים הכי טובים נגדו, עם הסבר קצר. "
+               "החישוב הוא קרב 1 על 1: כל צד משתמש במהלך התוקף הכי טוב שלו נגד השני.")
+    # two opponents per row on wide screens (first one on the right, see .st-key-t3_opps in rtl_css);
+    # Streamlit stacks the columns on a phone, keeping the order.
+    pairs = list(zip(a.opponents, a.counters))
+    with st.container(key="t3_opps"):
+        for i in range(0, len(pairs), 2):
+            cols = st.columns(2)
+            for col, (o, ctrs) in zip(cols, pairs[i:i + 2]):
+                with col, st.container(border=True):
+                    st.markdown(opp_head_html(data, o), unsafe_allow_html=True)
+                    with st.expander("הסט המשוער של היריב"):
+                        st.markdown(assumed_set_html(data, o), unsafe_allow_html=True)
+                    st.markdown(counters_html(data, ctrs), unsafe_allow_html=True)
+
+    st.subheader("הדירוג הכללי")
+    st.caption(f"10 הפוקימונים עם הציון הכולל הכי גבוה נגד כל קבוצת היריב (מתוך {a.pool_species} מועמדים). "
+               f"\"מנצח\" = נגד כמה מתוך {n_opp} הוא מנצח 1 על 1.")
+    st.markdown(ranking_html(data, a.ranking, n_opp), unsafe_allow_html=True)
+
+    st.subheader("קבוצה נגד היריב הזה")
+    team = a.team
+    if len(team.members) < 6:
+        st.info(f"יש רק {len(team.members)} פוקימונים לבחור מהם, אז הקבוצה נבנתה מכולם (פחות מ-6).")
+    if a.unbeaten:
+        names = ", ".join(f'<span dir="ltr">{data.species[s]["name"]}</span>' for s in a.unbeaten)
+        st.markdown(f'<div class="rtl">⚠️ אף אחד בקבוצה לא מנצח 1 על 1 את: {names}</div>',
+                    unsafe_allow_html=True)
+    extras = [wins_line(row) for row in a.matrix]
+    st.markdown(cards_grid_html(data, team.members, team.contributions, level, extras), unsafe_allow_html=True)
+    st.subheader("טבלת התאמות")
+    st.caption("שורות: הקבוצה שלך. עמודות: היריב. בטלפון גוללים הצידה: עמודת הקבוצה נשארת במקום.")
+    st.markdown(matrix_html(data, a.matrix, a.opponents), unsafe_allow_html=True)
+    st.markdown(MATRIX_LEGEND, unsafe_allow_html=True)
+    st.caption(f"ציון קבוצה: {team.score:.1f} · זמן חישוב: {a.elapsed * 1000:.0f} ms")
+
+
 def main() -> None:
     inject_css()
     data = get_data()
@@ -155,7 +258,7 @@ def main() -> None:
     with t2:
         tab_from_scratch(data, settings)
     with t3:
-        st.info("בקרוב — שלב 2")
+        tab_vs_opponent(data, settings)
     tag = data.meta.get("cobblemon_tag") or "—"
     st.markdown(f'<div class="rtl" style="font-size:0.8rem;opacity:0.6">נתונים: '
                 f'<span dir="ltr">Pokémon Showdown · Smogon (pkmn) · Cobblemon {tag}</span></div>',
