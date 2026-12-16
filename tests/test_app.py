@@ -112,3 +112,22 @@ def test_tab3_my_pokemon_only():
     assert not at.exception
     _s, inputs, a = at.session_state["tab3_result"]
     assert inputs[1] is True and {m.species for m in a.team.members} <= mine
+
+
+def test_showdown_export_in_every_tab():
+    at = AppTest.from_file(str(APP), default_timeout=60)
+    at.run()
+    at.button(key="demo").click().run()
+    at.button(key="build").click().run()
+    at.button(key="build2").click().run()
+    at.button(key="t3_demo").click().run()
+    at.button(key="t3_go").click().run()
+    assert not at.exception
+    codes = [c.value for c in at.code]
+    assert len(codes) == 3  # tab 1, tab 2, tab 3
+    results = [at.session_state["tab1_result"][2], at.session_state["tab2_result"][2],
+               at.session_state["tab3_result"][2].team]
+    for text, res in zip(codes, results):
+        assert len(text.split("\n\n")) == len(res.members)
+        assert "Level: 50" in text and "Nature" in text
+    assert sum(s.value == "העתק לפורמט Showdown" for s in at.subheader) == 3

@@ -10,6 +10,7 @@ from engine.matchup import (analyze, candidate_battlers, matchup_column, opponen
 from engine.scoring import make_profile, style_weights
 from engine.search import build_team
 from engine.sets import build_candidates
+from engine.showdown import export_team
 from ui.cards import cards_grid_html, sprite_grid_html
 from ui.heatmap import heatmap_html, summary_html
 from ui.matchup_view import (MATRIX_LEGEND, assumed_set_html, counters_html, matrix_html, opp_head_html,
@@ -88,6 +89,13 @@ def load_demo(allowed: list[str]) -> None:
     st.session_state[MY_POKEMON] = [s for s in DEMO_SPECIES if s in allowed_set][:DEMO_SIZE]
 
 
+def render_export(data: GameData, members, level: int) -> None:
+    """The whole team in Showdown paste format; st.code has a built-in copy button (works on mobile)."""
+    st.subheader("העתק לפורמט Showdown")
+    st.caption("לחצו על כפתור ההעתקה בפינה של המסגרת, והדביקו ב-Showdown בתוך Teambuilder ← Import from text.")
+    st.code(export_team(data, members, level), language=None)
+
+
 def render_result(data: GameData, result, level: int, title: str, note_html: str | None = None) -> None:
     """Cards, summary and heatmap of a TeamResult (shared by every tab)."""
     st.subheader(title)
@@ -102,6 +110,7 @@ def render_result(data: GameData, result, level: int, title: str, note_html: str
                "בטלפון גוללים הצידה: עמודת הסוגים והסיכומים נשארות במקום.")
     st.markdown(heatmap_html(data, profiles), unsafe_allow_html=True)
     st.caption(f"ציון קבוצה: {result.score:.1f} · זמן חישוב: {result.elapsed * 1000:.0f} ms")
+    render_export(data, result.members, level)
 
 
 def tab_my_team(data: GameData, settings: Settings) -> None:
@@ -272,6 +281,7 @@ def tab_vs_opponent(data: GameData, settings: Settings) -> None:
     st.markdown(matrix_html(data, a.matrix, a.opponents), unsafe_allow_html=True)
     st.markdown(MATRIX_LEGEND, unsafe_allow_html=True)
     st.caption(f"ציון קבוצה: {team.score:.1f} · זמן חישוב: {a.elapsed * 1000:.0f} ms")
+    render_export(data, team.members, level)
 
 
 def main() -> None:
