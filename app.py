@@ -89,11 +89,17 @@ def load_demo(allowed: list[str]) -> None:
     st.session_state[MY_POKEMON] = [s for s in DEMO_SPECIES if s in allowed_set][:DEMO_SIZE]
 
 
+EXPORT_HEIGHT = 330  # px
+
+
 def render_export(data: GameData, members, level: int) -> None:
     """The whole team in Showdown paste format; st.code has a built-in copy button (works on mobile)."""
     st.subheader("העתק לפורמט Showdown")
-    st.caption("לחצו על כפתור ההעתקה בפינה של המסגרת, והדביקו ב-Showdown בתוך Teambuilder ← Import from text.")
-    st.code(export_team(data, members, level), language=None)
+    st.markdown('<div class="rtl export-help">לחצו על כפתור ההעתקה בפינה של המסגרת. '
+                f'<span class="seg">ב-{ltr("Showdown")}</span> פותחים <span class="seg">{ltr("Teambuilder")}</span>, '
+                f'בוחרים <span class="seg">{ltr("Import from text")}</span> ומדביקים.</div>', unsafe_allow_html=True)
+    # fixed height: the copy button (top corner) stays on screen; the text scrolls inside the box
+    st.code(export_team(data, members, level), language=None, height=EXPORT_HEIGHT)
 
 
 def render_result(data: GameData, result, level: int, title: str, note_html: str | None = None) -> None:
