@@ -32,34 +32,55 @@ def get_candidates(settings: Settings, species: tuple[str, ...]):
     return build_candidates(get_data(), list(species), settings)
 
 
+# session_state keys
+MY_POKEMON = "my_pokemon"          # tab 1 multiselect widget value
+MY_SELECTION = "my_selection"      # plain copy of the tab 1 selection (Stage 2B reads it as "my Pokémon")
+TAB1_RESULT = "tab1_result"        # (settings, inputs, TeamResult) of the last tab 1 build
+TAB2_RESULT = "tab2_result"        # (settings, inputs, TeamResult) of the last tab 2 build
+
+
 def load_demo(allowed: list[str]) -> None:
     allowed_set = set(allowed)
-    st.session_state["my_pokemon"] = [s for s in DEMO_SPECIES if s in allowed_set][:DEMO_SIZE]
-    st.session_state.pop("result", None)
+    st.session_state[MY_POKEMON] = [s for s in DEMO_SPECIES if s in allowed_set][:DEMO_SIZE]
+
+
+def render_result(data: GameData, result, level: int, title: str) -> None:
+    """Cards, summary and heatmap of a TeamResult (shared by every tab)."""
+    st.subheader(title)
+    st.markdown(cards_grid_html(data, result.members, result.contributions, level), unsafe_allow_html=True)
+    profiles = [make_profile(data, s) for s in result.members]
+    st.subheader("סיכום")
+    st.markdown(summary_html(data, profiles), unsafe_allow_html=True)
+    st.subheader("מפת חולשות")
+    st.caption("כמה נזק כל סוג התקפה עושה לכל חבר בקבוצה (כולל יכולות כמו Levitate). "
+               "בטלפון גוללים הצידה: עמודת הסוגים והסיכומים נשארות במקום.")
+    st.markdown(heatmap_html(data, profiles), unsafe_allow_html=True)
+    st.caption(f"ציון קבוצה: {result.score:.1f} · זמן חישוב: {result.elapsed * 1000:.0f} ms")
 
 
 def tab_my_team(data: GameData, settings: Settings) -> None:
     allowed = allowed_species(data, settings)
-    if "my_pokemon" in st.session_state:  # drop picks that the new settings made illegal
-        st.session_state["my_pokemon"] = [s for s in st.session_state["my_pokemon"] if s in set(allowed)]
+    if MY_POKEMON in st.session_state:  # drop picks that the new settings made illegal
+        st.session_state[MY_POKEMON] = [s for s in st.session_state[MY_POKEMON] if s in set(allowed)]
     st.markdown("בחרו את הפוקימונים שיש לכם, והמנוע יבנה מהם את הקבוצה הטובה ביותר של עד 6.")
-    picked = st.multiselect("הפוקימונים שלי", options=allowed, key="my_pokemon",
+    picked = st.multiselect("הפוקימונים שלי", options=allowed, key=MY_POKEMON,
                             format_func=lambda sid: data.species[sid]["name"],
                             placeholder="חפשו פוקימון באנגלית…")
+    st.session_state[MY_SELECTION] = list(picked)
     if picked:
         st.markdown(sprite_grid_html(data, picked), unsafe_allow_html=True)
     c1, c2 = st.columns(2)
     c1.button("טען דוגמה", key="demo", on_click=load_demo, args=(allowed,), use_container_width=True)
     build = c2.button("בנה קבוצה", key="build", type="primary", use_container_width=True)
 
-    if build:
+    if build:  # the only place tab 1 recomputes
         if not picked:
             st.warning("בחרו לפחות פוקימון אחד (או לחצו על \"טען דוגמה\").")
             return
         cands = get_candidates(settings, tuple(sorted(picked)))
-        st.session_state["result"] = (settings, tuple(sorted(picked)), build_team(data, cands))
+        st.session_state[TAB1_RESULT] = (settings, tuple(sorted(picked)), build_team(data, cands))
 
-    res = st.session_state.get("result")
+    res = st.session_state.get(TAB1_RESULT)
     if not res:
         return
     res_settings, res_picked, result = res
@@ -67,16 +88,7 @@ def tab_my_team(data: GameData, settings: Settings) -> None:
         st.info("ההגדרות או הבחירה השתנו — לחצו שוב על \"בנה קבוצה\" כדי לעדכן.")
     if len(result.members) < 6:
         st.info(f"נבחרו רק {len(result.members)} פוקימונים, אז הקבוצה נבנתה מכולם (פחות מ-6).")
-    st.subheader("הקבוצה שלך")
-    st.markdown(cards_grid_html(data, result.members, result.contributions, res_settings.level),
-                unsafe_allow_html=True)
-    profiles = [make_profile(data, s) for s in result.members]
-    st.subheader("סיכום")
-    st.markdown(summary_html(data, profiles), unsafe_allow_html=True)
-    st.subheader("מפת חולשות")
-    st.caption("כמה נזק כל סוג התקפה עושה לכל חבר בקבוצה (כולל יכולות כמו Levitate). גללו הצידה בטלפון.")
-    st.markdown(heatmap_html(data, profiles), unsafe_allow_html=True)
-    st.caption(f"ציון קבוצה: {result.score:.1f} · זמן חישוב: {result.elapsed * 1000:.0f} ms")
+    render_result(data, result, res_settings.level, "הקבוצה שלך")
 
 
 def main() -> None:

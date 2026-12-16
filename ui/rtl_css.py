@@ -69,18 +69,26 @@ html, body, .stApp, .stMarkdown, [data-testid="stMarkdownContainer"], [data-test
 .stats span { display: block; font-size: 0.66rem; opacity: 0.65; }
 .why { margin-top: 8px; font-size: 0.86rem; background: rgba(110,160,255,0.10); border-radius: 8px; padding: 5px 8px; }
 
-/* heatmap */
-.hm-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0; border-radius: 10px; }
-table.hm { border-collapse: collapse; font-size: 0.8rem; direction: rtl; min-width: 100%; }
-table.hm th, table.hm td { padding: 3px 5px; text-align: center; border: 1px solid #2a3142; white-space: nowrap; }
-table.hm th { background: #1c2230; position: sticky; top: 0; }
+/* heatmap: only the member columns scroll sideways. The attacking-type column sticks to the right
+   edge (RTL start) and the weak / resist totals stick to the left edge. border-collapse: separate is
+   needed so sticky cells keep their borders and backgrounds while scrolling. */
+.hm-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0; border-radius: 10px; border: 1px solid #2a3142; }
+table.hm { border-collapse: separate; border-spacing: 0; font-size: 0.8rem; direction: rtl; min-width: 100%; }
+table.hm th, table.hm td { padding: 3px 5px; text-align: center; border-bottom: 1px solid #2a3142; border-left: 1px solid #2a3142; white-space: nowrap; }
+table.hm th { background: #1c2230; }
 table.hm th img { width: 40px; height: 40px; image-rendering: pixelated; display: block; margin: 0 auto; }
 table.hm th .hm-name { font-size: 0.68rem; max-width: 70px; overflow: hidden; text-overflow: ellipsis; direction: ltr; }
-table.hm td.atk { position: sticky; right: 0; background: #151a24; z-index: 1; }
+table.hm .atk { position: sticky; right: 0; background: #151a24; z-index: 2; box-shadow: -3px 0 4px rgba(0,0,0,0.35); }
+table.hm .tot { position: sticky; width: 2.6rem; min-width: 2.6rem; max-width: 2.6rem; box-sizing: border-box;
+                padding: 3px 2px; background: #151a24; z-index: 2; font-size: 0.78rem; }
+table.hm .tot-r { left: 0; border-left: none; }
+table.hm .tot-w { left: 2.6rem; box-shadow: 3px 0 4px rgba(0,0,0,0.35); }
+table.hm th.atk, table.hm th.tot { z-index: 3; background: #1c2230; }
 .c4 { background: #b3261e; color: #fff; font-weight: 700; } .c2 { background: #e3605a; color: #fff; }
 .c1 { background: transparent; opacity: 0.45; } .ch { background: #3f8f5b; color: #fff; } .cq { background: #22704a; color: #fff; font-weight: 700; }
 .c0 { background: #3c3f58; color: #fff; font-weight: 700; }
-.tot-w { color: #ff8a80; font-weight: 700; } .tot-r { color: #81e6a1; font-weight: 700; }
+td.tot-w { color: #ff8a80; font-weight: 700; } td.tot-r { color: #81e6a1; font-weight: 700; }
+th.tot-w { color: #ff8a80; } th.tot-r { color: #81e6a1; }
 
 /* summary */
 .summary { background: #1c2230; border: 1px solid #2c3446; border-radius: 12px; padding: 10px 14px; direction: rtl; line-height: 1.8; }

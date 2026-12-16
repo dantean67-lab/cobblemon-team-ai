@@ -35,9 +35,12 @@ def heatmap_html(data: GameData, team: list[Profile]) -> str:
         weak = sum(1 for p in team if p.defense[i] > 1)
         res = sum(1 for p in team if p.defense[i] < 1)
         rows.append(f'<tr><td class="atk">{type_badge(t)}</td>{cells}'
-                    f'<td class="tot-w">{weak or ""}</td><td class="tot-r">{res or ""}</td></tr>')
-    return (f'<div class="hm-wrap"><table class="hm"><thead><tr><th>סוג תוקף</th>{head}'
-            f'<th>חולשות</th><th>עמידויות</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
+                    f'<td class="tot tot-w">{weak or ""}</td><td class="tot tot-r">{res or ""}</td></tr>')
+    # The attacking-type column (right edge, RTL) and the two total columns (left edge) are sticky,
+    # so on a phone only the member columns scroll sideways.
+    return (f'<div class="hm-wrap"><table class="hm"><thead><tr><th class="atk">סוג תוקף</th>{head}'
+            f'<th class="tot tot-w">חלש</th><th class="tot tot-r">עמיד</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
 
 
 def team_summary(data: GameData, team: list[Profile]) -> dict:

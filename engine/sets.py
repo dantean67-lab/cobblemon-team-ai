@@ -18,8 +18,8 @@ FORMAT_PRIORITY = [
 ]
 MIN_LEGAL_SMOGON_MOVES = 3   # first Smogon set (in priority order) with at least this many legal moves wins
 
-ROLES = ("phys_att", "spec_att", "phys_wall", "spec_wall", "pivot", "hazard", "support", "speed")
-ATTACKER_ROLES = ("phys_att", "spec_att")
+ROLES = ("phys_att", "spec_att", "mixed_att", "phys_wall", "spec_wall", "pivot", "hazard", "support", "speed")
+ATTACKER_ROLES = ("phys_att", "spec_att", "mixed_att")
 WALL_ROLES = ("phys_wall", "spec_wall")
 
 # Base-stat thresholds used to pick roles (heuristics, not Pokémon facts)
@@ -27,6 +27,7 @@ BULKY_SUM = 255        # hp + def + spd
 FAST_SPEED = 100
 SWEEPER_SPEED = 80
 FRAIL_SUM = 220
+INVESTED_EV = 128      # EVs in a stat that count as "invested" when labelling the final set
 
 
 @dataclass
@@ -219,12 +220,62 @@ def defensive_spread(evs: dict[str, int] | None) -> bool:
     return evs.get("hp", 0) >= 128 and max(evs.get("def", 0), evs.get("spd", 0)) >= 100
 
 
+def invested(stat: str, evs: dict[str, int] | None, nature: str | None) -> bool:
+    """The set puts real resources into this stat: >= INVESTED_EV EVs, or a nature that raises it."""
+    up = NATURES.get(nature, (None, None))[0] if nature else None
+    return (evs or {}).get(stat, 0) >= INVESTED_EV or up == stat
+
+
+def hampered(stat: str, nature: str | None) -> bool:
+    return bool(nature) and NATURES.get(nature, (None, None))[1] == stat
+
+
+def attacker_kind(data: GameData, bs: list[int], moves: list[str], evs: dict[str, int] | None,
+                  nature: str | None) -> str:
+    """phys_att / spec_att / mixed_att from the FINAL set: EVs and nature first, move categories second,
+    base stats only as the last tie-break. A category counts only if the set has a damaging move of it.
+
+    Example: Dragapult Naive 4 Atk / 252 SpA / 252 Spe with Hex, Dragon Darts, U-turn, Will-O-Wisp ->
+    only SpA is invested and the set has a special attack (Hex) -> spec_att, even though base Atk > SpA."""
+    phys = sum(1 for m in moves if data.moves[m]["category"] == "Physical")
+    spec = sum(1 for m in moves if data.moves[m]["category"] == "Special")
+    if phys and not spec:
+        return "phys_att"
+    if spec and not phys:
+        return "spec_att"
+    inv_a = invested("atk", evs, nature) and not hampered("atk", nature)
+    inv_s = invested("spa", evs, nature) and not hampered("spa", nature)
+    if inv_a and inv_s:
+        return "mixed_att"
+    if inv_a != inv_s:
+        return "phys_att" if inv_a else "spec_att"
+    if evs and nature and (hampered("atk", nature) != hampered("spa", nature)):
+        return "spec_att" if hampered("atk", nature) else "phys_att"
+    if phys != spec:
+        return "phys_att" if phys > spec else "spec_att"
+    return "phys_att" if bs[1] >= bs[3] else "spec_att"
+
+
+def wall_kind(bs: list[int], evs: dict[str, int] | None, nature: str | None) -> str:
+    """phys_wall / spec_wall from the defensive EVs and nature, falling back to base Def vs SpD."""
+    score_d = (evs or {}).get("def", 0) + (100 if invested("def", None, nature) else 0) - (100 if hampered("def", nature) else 0)
+    score_s = (evs or {}).get("spd", 0) + (100 if invested("spd", None, nature) else 0) - (100 if hampered("spd", nature) else 0)
+    if score_d != score_s:
+        return "phys_wall" if score_d > score_s else "spec_wall"
+    return "phys_wall" if bs[2] >= bs[4] else "spec_wall"
+
+
 def final_role(data: GameData, base: str, bs: list[int], moves: list[str], ability: str,
-               evs: dict[str, int] | None = None) -> str:
+               evs: dict[str, int] | None = None, nature: str | None = None) -> str:
+    """Role label of the finished set (moves + EVs + nature), not of the base stats alone."""
     tags = set().union(*(mv.move_tags(data, m) for m in moves)) if moves else set()
     n_dmg = sum(1 for m in moves if mv.is_damaging(data.moves[m]))
     bulky = bulk(bs) >= BULKY_SUM
-    defensive = base not in ATTACKER_ROLES or defensive_spread(evs)
+    if evs:
+        offensive_evs = invested("atk", evs, nature) or invested("spa", evs, nature)
+        defensive = defensive_spread(evs) or (base not in ATTACKER_ROLES and not offensive_evs)
+    else:
+        defensive = base not in ATTACKER_ROLES
     if "hazard" in tags and (n_dmg <= 1 or (defensive and n_dmg <= 2)):
         return "hazard"
     if bulky and ("pivot" in tags or ability == "regenerator") and defensive:
@@ -235,13 +286,9 @@ def final_role(data: GameData, base: str, bs: list[int], moves: list[str], abili
         return "speed"
     if n_dmg <= 1:
         return "support"
-    if base in WALL_ROLES or (base == "support" and bulky) or (bulky and defensive_spread(evs)):
-        return "phys_wall" if bs[2] >= bs[4] else "spec_wall"
-    phys = sum(1 for m in moves if data.moves[m]["category"] == "Physical")
-    spec = sum(1 for m in moves if data.moves[m]["category"] == "Special")
-    if phys == spec:
-        return "phys_att" if bs[1] >= bs[3] else "spec_att"
-    return "phys_att" if phys > spec else "spec_att"
+    if (bulky and defensive_spread(evs)) or (defensive and (base in WALL_ROLES or (base == "support" and bulky))):
+        return wall_kind(bs, evs, nature)
+    return attacker_kind(data, bs, moves, evs, nature)
 
 
 def generated_item(data: GameData, settings: Settings, sid: str, sp: dict, role: str, moves: list[str],
@@ -420,6 +467,9 @@ def build_set(data: GameData, sid: str, settings: Settings, mega_id: str | None 
     gen_nature, gen_evs = generated_spread(role if role in ATTACKER_ROLES + WALL_ROLES else role0, bs)
     nature = next((n for n in (st["nature"] if st else []) if n in NATURES), gen_nature)
     evs = smogon_evs or gen_evs
+    # Re-label from the finished set (EVs + nature + move categories). The provisional role above only
+    # steered the generator (move slots, item, spread).
+    role = final_role(data, role0, bs, moves, ability, evs, nature)
 
     # Pokemon Showdown, sim/battle-actions.ts:
     #     canTerastallize(pokemon) {

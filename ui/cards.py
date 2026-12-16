@@ -11,7 +11,7 @@ from .rtl_css import TYPE_COLORS, ltr, type_badge
 from .sprites import img_tag
 
 ROLE_HE = {
-    "phys_att": "תוקף פיזי", "spec_att": "תוקף מיוחד", "phys_wall": "חומה פיזית", "spec_wall": "חומה מיוחדת",
+    "phys_att": "תוקף פיזי", "spec_att": "תוקף מיוחד", "mixed_att": "תוקף משולב", "phys_wall": "חומה פיזית", "spec_wall": "חומה מיוחדת",
     "pivot": "Pivot", "hazard": "מניח מלכודות", "support": "תמיכה", "speed": "שליטה במהירות",
 }
 STAT_LABEL = {"hp": "HP", "atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe"}
