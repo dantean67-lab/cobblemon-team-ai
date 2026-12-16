@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass, field
 
 from .data_loader import GameData
-from .scoring import WEIGHTS, Profile, explain_member, make_profile, score_parts
+from .scoring import WEIGHTS, Profile, explain_member, full_weights, make_profile, score_parts
 from .sets import PokemonSet
 
 TEAM_SIZE = 6
@@ -36,10 +36,14 @@ def _valid(team: list[Profile]) -> bool:
     return sum(p.is_mega for p in team) <= 1 and sum(p.is_z for p in team) <= 1
 
 
-def prefilter(profiles: list[Profile], data: GameData, keep: set | None = None) -> list[Profile]:
+def prefilter(profiles: list[Profile], data: GameData, keep: set | None = None,
+              weights: dict | None = None) -> list[Profile]:
+    """Keep the candidates worth searching: strongest overall (strength + style terms of the current
+    style), strongest per type, and the best speed-control members, pivots, hazard setters/removers."""
     if len({p.species for p in profiles}) <= PREFILTER_THRESHOLD:
         return profiles
-    order = sorted(profiles, key=lambda p: (-p.strength, p.key))
+    w = full_weights(weights)
+    order = sorted(profiles, key=lambda p: (-(w["strength"] * p.strength + p.style_value), p.key))
     chosen = {p.key for p in order[:PREFILTER_TOP]}
     for t in data.types:
         for p in [q for q in order if t in q.types][:PREFILTER_PER_TYPE]:
@@ -48,6 +52,10 @@ def prefilter(profiles: list[Profile], data: GameData, keep: set | None = None) 
         chosen.add(p.key)
     for p in [q for q in order if q.pivot][:PREFILTER_ROLE]:
         chosen.add(p.key)
+    if w["style_hazard"] or w["style_hazard_removal"]:
+        for flag in ("hazard", "hazard_removal"):
+            for p in [q for q in order if getattr(q, flag)][:PREFILTER_ROLE]:
+                chosen.add(p.key)
     keep = keep or set()
     return [p for p in profiles if p.key in chosen or p.species in keep]
 
@@ -55,14 +63,15 @@ def prefilter(profiles: list[Profile], data: GameData, keep: set | None = None) 
 def build_team(data: GameData, candidates: list[PokemonSet], size: int = TEAM_SIZE,
                must_include: list[str] | None = None, weights: dict | None = None) -> TeamResult:
     """candidates: set variants (several per species allowed). must_include: species ids that must be in
-    the team (Stage 2). weights: override WEIGHTS (style weights in Stage 2)."""
+    the team; the search fills the remaining slots, and may still swap a locked species for another
+    variant of the SAME species (e.g. its Mega forme). weights: overrides of WEIGHTS (a style)."""
     t0 = time.perf_counter()
     w = {**WEIGHTS, **(weights or {})}
     n = len(data.types)
     must = list(dict.fromkeys(must_include or []))
     profiles = sorted((make_profile(data, c, w) for c in candidates), key=lambda p: p.key)
     pool_species = {p.species for p in profiles}
-    pool = prefilter(profiles, data, set(must))
+    pool = prefilter(profiles, data, set(must), w)
     size = min(size, len(pool_species))
 
     def total(team):
@@ -92,11 +101,9 @@ def build_team(data: GameData, candidates: list[PokemonSet], size: int = TEAM_SI
     for _ in range(MAX_SWAP_PASSES):
         best_swap, best_s = None, cur
         for i, old in enumerate(team):
-            if old.species in locked:
-                continue
             rest = team[:i] + team[i + 1:]
             for p in pool:
-                if p.key == old.key:
+                if p.key == old.key or (old.species in locked and p.species != old.species):
                     continue
                 cand = rest[:i] + [p] + rest[i:]
                 if not _valid(cand):

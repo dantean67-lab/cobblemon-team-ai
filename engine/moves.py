@@ -14,6 +14,10 @@ SITUATIONAL_MOVES = frozenset({
     "shelltrap", "burnup", "doubleshock", "hyperspacefury", "holdback", "falseswipe", "celebrate",
     "splash", "hiddenpower", "magikarpsrevenge", "teleport", "suckerpunch", "thunderclap",
 })
+# Hazard removal can't be read from moves.json fields (Rapid Spin / Defog effects live in Showdown's
+# move scripts), so it is this short heuristic list of move ids. tests/test_styles.py checks every id
+# exists in data/processed/moves.json.
+HAZARD_REMOVAL_MOVES = frozenset({"rapidspin", "defog", "mortalspin", "tidyup", "courtchange"})
 VARIABLE_POWER_DEFAULT = 60  # Low Kick, Gyro Ball, Heavy Slam ... (power depends on the target)
 FIXED_DAMAGE_EQUIV = 65      # Seismic Toss / Night Shade style fixed damage
 
@@ -106,6 +110,16 @@ def is_speed_control(m: dict) -> bool:
     if m["category"] == "Status" and m["target"] == "self" and (m.get("boosts") or {}).get("spe", 0) > 0:
         return True
     return False
+
+
+def is_slowing(m: dict) -> bool:
+    """Speed control that works on the foe or the field (Thunder Wave, Icy Wind, Trick Room, Sticky Web,
+    Tailwind ...), as opposed to boosting the user's own Speed."""
+    return is_speed_control(m) and not (m["category"] == "Status" and m["target"] == "self")
+
+
+def is_hazard_removal(mid: str) -> bool:
+    return mid in HAZARD_REMOVAL_MOVES
 
 
 def move_tags(data: GameData, mid: str) -> set[str]:

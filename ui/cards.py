@@ -17,7 +17,8 @@ ROLE_HE = {
 STAT_LABEL = {"hp": "HP", "atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe"}
 SPEED_REASON_HE = {
     "fast": "מהיר מאוד", "scarf": "מחזיק Choice Scarf", "priority": "יש לו מהלך עדיפות",
-    "move": "יש לו מהלך שליטה במהירות",
+    "move": "יש לו מהלך שמגביר את המהירות שלו",
+    "slow": "יש לו מהלך שמאט את היריב",
 }
 
 

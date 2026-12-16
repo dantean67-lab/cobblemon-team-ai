@@ -1,16 +1,16 @@
-"""Cobblemon Team AI — בונה הקבוצות לקובלמון (Stage 1: tab 1, no LLM)."""
+"""Cobblemon Team AI — בונה הקבוצות לקובלמון (Stage 2A: tabs 1 and 2, no LLM)."""
 from __future__ import annotations
 
 import streamlit as st
 
 from engine.data_loader import GameData, load_data
 from engine.legality import Settings, allowed_species
-from engine.scoring import make_profile
+from engine.scoring import make_profile, style_weights
 from engine.search import build_team
 from engine.sets import build_candidates
 from ui.cards import cards_grid_html, sprite_grid_html
 from ui.heatmap import heatmap_html, summary_html
-from ui.rtl_css import inject_css
+from ui.rtl_css import inject_css, ltr
 from ui.sidebar import render_sidebar
 
 st.set_page_config(page_title="Cobblemon Team AI", page_icon="⚔️", layout="wide",
@@ -44,9 +44,11 @@ def load_demo(allowed: list[str]) -> None:
     st.session_state[MY_POKEMON] = [s for s in DEMO_SPECIES if s in allowed_set][:DEMO_SIZE]
 
 
-def render_result(data: GameData, result, level: int, title: str) -> None:
+def render_result(data: GameData, result, level: int, title: str, note_html: str | None = None) -> None:
     """Cards, summary and heatmap of a TeamResult (shared by every tab)."""
     st.subheader(title)
+    if note_html:
+        st.markdown(f'<div class="rtl">{note_html}</div>', unsafe_allow_html=True)
     st.markdown(cards_grid_html(data, result.members, result.contributions, level), unsafe_allow_html=True)
     profiles = [make_profile(data, s) for s in result.members]
     st.subheader("סיכום")
@@ -91,6 +93,53 @@ def tab_my_team(data: GameData, settings: Settings) -> None:
     render_result(data, result, res_settings.level, "הקבוצה שלך")
 
 
+STYLE_LABELS = {"offense": "התקפה", "balance": "מאוזן", "stall": "סטול"}
+STYLE_HELP = {
+    "offense": "פוקימונים חזקים ומהירים: מהלכי עדיפות ו-Setup, כיסוי רחב, פריטי Choice ו-Life Orb.",
+    "balance": "כמו בלשונית \"הקבוצה שלי\": הגנה משותפת, כיסוי התקפי וחוזק.",
+    "stall": "פוקימונים עמידים עם ריפוי, מלכודות וניקוי מלכודות, מהלכי סטטוס ו-Regenerator.",
+}
+NONE = ""  # "ללא" in the must-include selectbox
+
+
+def tab_from_scratch(data: GameData, settings: Settings) -> None:
+    allowed = allowed_species(data, settings)
+    st.markdown("המנוע בוחר 6 פוקימונים מכל הפוקימונים המותרים בהגדרות, לפי סגנון המשחק שבחרתם.")
+    style = st.radio("סגנון", options=list(STYLE_LABELS), index=1, horizontal=True, key="t2_style",
+                     format_func=STYLE_LABELS.get)
+    st.caption(STYLE_HELP[style])
+    if st.session_state.get("t2_must", NONE) not in set(allowed):  # favorite made illegal by settings
+        st.session_state["t2_must"] = NONE
+    must = st.selectbox("חובה לכלול", options=[NONE] + allowed, key="t2_must",
+                        format_func=lambda sid: "ללא" if sid == NONE else data.species[sid]["name"],
+                        help="הפוקימון האהוב שלכם ננעל בקבוצה, והמנוע משלים את 5 האחרים.")
+    build = st.button("בנה קבוצה", key="build2", type="primary", use_container_width=True)
+
+    inputs = (style, must)
+    if build:  # the only place tab 2 recomputes
+        with st.spinner("בונה קבוצה…"):
+            cands = get_candidates(settings, tuple(sorted(allowed)))
+            result = build_team(data, cands, must_include=[must] if must else None,
+                                weights=style_weights(style))
+        st.session_state[TAB2_RESULT] = (settings, inputs, result)
+
+    res = st.session_state.get(TAB2_RESULT)
+    if not res:
+        return
+    res_settings, res_inputs, result = res
+    if res_settings != settings or res_inputs != inputs:
+        st.info("ההגדרות, הסגנון או \"חובה לכלול\" השתנו — לחצו שוב על \"בנה קבוצה\" כדי לעדכן.")
+    res_style, res_must = res_inputs
+    title = f"קבוצה בסגנון {STYLE_LABELS[res_style]}"
+    note = None
+    if res_must:
+        fav = next((m.name for m in result.members if m.species == res_must), None)
+        if fav:
+            note = f"⭐ נעול בקבוצה: {ltr(fav)}"
+    render_result(data, result, res_settings.level, title, note)
+    st.caption(f"נבדקו {result.pool_size} פוקימונים מותרים.")
+
+
 def main() -> None:
     inject_css()
     data = get_data()
@@ -104,7 +153,7 @@ def main() -> None:
     with t1:
         tab_my_team(data, settings)
     with t2:
-        st.info("בקרוב — שלב 2")
+        tab_from_scratch(data, settings)
     with t3:
         st.info("בקרוב — שלב 2")
     tag = data.meta.get("cobblemon_tag") or "—"

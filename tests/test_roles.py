@@ -39,3 +39,14 @@ def test_one_category_only_never_mixed(data):
 def test_every_role_has_hebrew_label(data, default_candidates):
     for c in default_candidates:
         assert c.role in ROLE_HE
+
+
+def test_every_speed_reason_has_hebrew_text(data):
+    from engine.scoring import make_profile, style_weights
+    from ui.cards import SPEED_REASON_HE, why_line
+    s = build_set(data, "umbreon", Settings())
+    p = make_profile(data, s, style_weights("stall"))
+    assert p.speed_reason == "slow" and p.speed_reason in SPEED_REASON_HE
+    assert "()" not in why_line({"only_speed": True, "speed_reason": p.speed_reason})
+    for reason in ("fast", "scarf", "priority", "move", "slow"):
+        assert SPEED_REASON_HE[reason]

@@ -18,7 +18,7 @@ CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap');
 html, body, .stApp, .stMarkdown, [data-testid="stMarkdownContainer"], [data-testid="stWidgetLabel"],
-.stTabs [data-baseweb="tab"] p, button p, input, textarea, h1, h2, h3 {
+.stTabs [role="tab"] p, button p, input, textarea, h1, h2, h3 {
   font-family: 'Rubik', 'Heebo', 'Segoe UI', Arial, sans-serif;
 }
 /* Hebrew text blocks */
@@ -26,13 +26,16 @@ html, body, .stApp, .stMarkdown, [data-testid="stMarkdownContainer"], [data-test
 [data-testid="stWidgetLabel"], [data-testid="stHeading"], .rtl { direction: rtl; text-align: right; }
 [data-testid="stSidebar"] [data-testid="stSidebarContent"] { direction: rtl; text-align: right; }
 [data-testid="stSidebar"] textarea { direction: ltr; text-align: left; }
-.stTabs [data-baseweb="tab-list"] { direction: rtl; gap: 0.25rem; flex-wrap: wrap; }
-.stTabs [data-baseweb="tab"] { padding: 0.4rem 0.7rem; }
+/* [data-baseweb="tab-list"] no longer exists in Streamlit 1.67: the tab bar is [role="tablist"]. */
+.stTabs [role="tablist"] { direction: rtl; gap: 0.25rem; }
+.stTabs [role="tab"] { padding: 0.4rem 0.7rem; }
 /* Toggles / checkboxes: the Hebrew label stays RTL, but BaseWeb places the switch knob and the
    checkbox mark with physical offsets, so the switch element itself must stay LTR. Under RTL the
    knob sat on the right when OFF (so OFF looked ON) and the ON transform (translateX) pushed it
    outside the track. ([data-testid="stToggle"] does not exist in Streamlit 1.67 — it is stCheckbox.) */
 .stRadio [role="radiogroup"], .stCheckbox, [data-testid="stCheckbox"] { direction: rtl; }
+/* Streamlit sizes radios to fit-content and pins them to the left: stretch them so they align right. */
+[data-testid="stElementContainer"]:has(> .stRadio), .stRadio { width: 100% !important; }
 [data-testid="stCheckbox"] label > div:not([data-testid="stWidgetLabel"]) { direction: ltr; }
 /* Same class of problem inside the RTL sidebar: keep physically ordered controls LTR. */
 [data-testid="stSidebar"] [data-testid="stNumberInputContainer"] { direction: ltr; }

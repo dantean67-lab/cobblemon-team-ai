@@ -33,3 +33,41 @@ def test_tab1_selection_and_result_in_session_state():
     # an unrelated rerun (another widget) keeps the stored result object, it does not recompute
     at.button(key="demo").click().run()
     assert at.session_state["tab1_result"][2] is first[2]
+
+
+def _cards(at):
+    return "".join(m.value for m in at.markdown).count('class="poke-card"')
+
+
+def test_tab2_styles_and_must_include():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert at.radio(key="t2_style").value == "balance"
+    assert at.selectbox(key="t2_must").value == ""
+    assert "tab2_result" not in at.session_state
+    for style in ("offense", "balance", "stall"):
+        at.radio(key="t2_style").set_value(style).run()
+        at.button(key="build2").click().run()
+        assert not at.exception
+        res_settings, inputs, result = at.session_state["tab2_result"]
+        assert inputs == (style, "") and len(result.members) == 6
+        assert _cards(at) == 6
+        assert 'class="hm"' in "".join(m.value for m in at.markdown)
+    at.selectbox(key="t2_must").set_value("magikarp").run()
+    at.button(key="build2").click().run()
+    assert not at.exception
+    assert "magikarp" in [m.species for m in at.session_state["tab2_result"][2].members]
+    # tab 1 still has no result: tab 2's button never computes tab 1
+    assert "tab1_result" not in at.session_state
+
+
+def test_tab2_must_include_with_mega_on():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    at.toggle(key="opt_mega").set_value(True).run()
+    at.selectbox(key="t2_must").set_value("lopunny").run()
+    at.button(key="build2").click().run()
+    assert not at.exception
+    members = at.session_state["tab2_result"][2].members
+    assert "lopunny" in [m.species for m in members]

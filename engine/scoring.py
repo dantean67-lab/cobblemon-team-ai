@@ -1,4 +1,18 @@
-"""Team scoring. Every weight lives in WEIGHTS (documented below)."""
+"""Team scoring. Every weight lives in WEIGHTS (documented below).
+
+A team-building style (tab 2) is NOT a separate engine: it is a dict of weight overrides from
+STYLE_WEIGHTS, merged over WEIGHTS and passed to the same make_profile / score_parts / build_team.
+The style_* weights are all 0 in WEIGHTS, so "balance" scores exactly like Stage 1.
+
+Individual strength (same for every style), from real data only:
+    strength = clamp((BST - 300) / 300, 0, 1.3)            base stats of the form used (Mega forme if Mega)
+             + sqrt(usage)                                  Smogon weighted usage share, gen9nationaldex
+                                                            first, gen9ou when the species has no
+                                                            nationaldex entry (data/processed/usage.json)
+             + ability_rating * (min(rating, 3) - 3)        Showdown ability rating; only punishes bad
+                                                            abilities (Truant, Slow Start, Defeatist ...)
+    and the team gets WEIGHTS["strength"] * sum(strength).
+"""
 from __future__ import annotations
 
 import math
@@ -30,7 +44,63 @@ WEIGHTS: dict[str, float] = {
     "pivot_partial": 0.4,      # fraction of no_pivot applied when bulky members exist but none has a pivot move / Regenerator
     # Type stacking: per member beyond 2 sharing one type
     "type_stack": 8.0,
+    # Speed control from slowing the foe (Thunder Wave, Icy Wind, Trick Room, Sticky Web, Tailwind ...)
+    # counts towards the speed-control requirement. Offense turns it off: it needs real speed.
+    "slow_speed_counts": 1,
+    # ---- style terms (tab 2). All 0 here, so the default / "balance" score is the Stage 1 score. ----
+    # Per member:
+    "style_attack": 0.0,        # x attacking base stat / 100 (stat of the categories the set attacks with)
+    "style_speed": 0.0,         # x base Spe / 100
+    "style_bulk": 0.0,          # x (HP + Def + SpD) / 300
+    "style_priority": 0.0,      # has a priority attack
+    "style_setup": 0.0,         # has a setup move (Swords Dance, Dragon Dance, Nasty Plot ...)
+    "style_offense_item": 0.0,  # holds Choice Band / Specs / Scarf or Life Orb
+    "style_recovery": 0.0,      # has a reliable recovery move (Recover, Roost, Slack Off ...)
+    "style_no_recovery": 0.0,   # penalty when it has none (half for Regenerator)
+    "style_status": 0.0,        # has a status move (Toxic, Will-O-Wisp, Thunder Wave ...)
+    "style_regenerator": 0.0,   # has Regenerator
+    "style_def_pivot": 0.0,     # bulky and has a pivot move or Regenerator
+    "style_stall_item": 0.0,    # holds Leftovers / Heavy-Duty Boots / Black Sludge
+    # Per team (once):
+    "style_hazard": 0.0,        # some member sets hazards
+    "style_hazard_removal": 0.0,  # some member removes hazards
 }
+
+OFFENSE_ITEMS = frozenset({"choiceband", "choicespecs", "choicescarf", "lifeorb"})
+STALL_ITEMS = frozenset({"leftovers", "heavydutyboots", "blacksludge"})
+
+STYLES = ("offense", "balance", "stall")
+STYLE_WEIGHTS: dict[str, dict[str, float]] = {
+    # Hit hard and fast: attacking stats, speed, priority, setup, coverage, offensive items.
+    # Shared weaknesses / resists matter less.
+    "offense": {
+        "style_attack": 9.0, "style_speed": 6.0, "style_priority": 2.0, "style_setup": 3.0,
+        "style_offense_item": 2.0, "coverage": 3.0, "unhittable": 5.0,
+        "shared_weakness": 2.5, "resist": 0.6, "slow_speed_counts": 0,
+    },
+    # The Stage 1 weights, unchanged.
+    "balance": {},
+    # Wear the foe down: bulk, recovery, hazards + removal, status, Regenerator, defensive pivots,
+    # Leftovers / Boots. Members without recovery are penalized. Raw strength matters a bit less.
+    "stall": {
+        "style_bulk": 12.0, "style_recovery": 5.0, "style_no_recovery": 6.0, "style_status": 2.0,
+        "style_regenerator": 3.0, "style_def_pivot": 2.0, "style_stall_item": 2.0,
+        "style_hazard": 6.0, "style_hazard_removal": 6.0,
+        "shared_weakness": 5.0, "resist": 1.5, "strength": 7.0,
+    },
+}
+
+
+def full_weights(weights: dict | None) -> dict:
+    """WEIGHTS with any overrides applied (cheap when weights is already a full dict)."""
+    if weights is None:
+        return WEIGHTS
+    return weights if len(weights) >= len(WEIGHTS) and weights.keys() >= WEIGHTS.keys() else {**WEIGHTS, **weights}
+
+
+def style_weights(style: str) -> dict[str, float]:
+    """Full weights dict for a style (WEIGHTS + overrides)."""
+    return {**WEIGHTS, **STYLE_WEIGHTS[style]}
 
 
 @dataclass
@@ -48,10 +118,21 @@ class Profile:
     is_z: bool
     speed_reason: str | None
     set: PokemonSet
+    attack: float = 0.0          # attacking base stat / 100 (categories the set really uses)
+    recovery: bool = False
+    hazard: bool = False
+    hazard_removal: bool = False
+    style_value: float = 0.0     # per-member style terms (0 with balance weights)
+
+
+def attack_stat(data: GameData, s: PokemonSet) -> float:
+    cats = {data.moves[m]["category"] for m in s.moves if mv.is_damaging(data.moves[m])}
+    vals = [s.bs[1]] * ("Physical" in cats) + [s.bs[3]] * ("Special" in cats)
+    return max(vals or [0]) / 100.0
 
 
 def make_profile(data: GameData, s: PokemonSet, weights: dict | None = None) -> Profile:
-    w = weights or WEIGHTS
+    w = full_weights(weights)
     types = data.types
     dprof = defensive_profile(data, s.types, s.ability)
     dmg_types = {data.moves[m]["type"] for m in s.moves if mv.is_damaging(data.moves[m])}
@@ -59,8 +140,11 @@ def make_profile(data: GameData, s: PokemonSet, weights: dict | None = None) -> 
     bst = sum(s.bs)
     usage = data.usage.get(s.species, {}).get("usage", 0.0)
     rating = data.abilities.get(s.ability, {}).get("rating", 3)
+    # strength formula: see the module docstring
     strength = (min(max((bst - 300) / 300, 0.0), 1.3) + math.sqrt(max(usage, 0.0))
                 + w["ability_rating"] * (min(rating, 3) - 3))
+    slowing = any(mv.is_slowing(data.moves[m]) for m in s.moves)
+    self_speed = any("speed_control" in mv.move_tags(data, m) and not mv.is_slowing(data.moves[m]) for m in s.moves)
     reason = None
     if s.bs[5] >= w["fast_speed"]:
         reason = "fast"
@@ -68,19 +152,33 @@ def make_profile(data: GameData, s: PokemonSet, weights: dict | None = None) -> 
         reason = "scarf"
     elif "priority" in s.tags:
         reason = "priority"
-    elif "speed_control" in s.tags:
+    elif self_speed:
         reason = "move"
+    elif slowing and w["slow_speed_counts"]:
+        reason = "slow"
     is_bulky = bulk(s.bs) >= BULKY_SUM
+    regen = s.ability == "regenerator"
+    has_pivot = is_bulky and ("pivot" in s.tags or regen)
+    recovery = "recovery" in s.tags
+    attack = attack_stat(data, s)
+    sv = (w["style_attack"] * attack + w["style_speed"] * s.bs[5] / 100.0 + w["style_bulk"] * bulk(s.bs) / 300.0
+          + w["style_priority"] * ("priority" in s.tags) + w["style_setup"] * ("setup" in s.tags)
+          + w["style_offense_item"] * (s.item in OFFENSE_ITEMS)
+          + w["style_recovery"] * recovery - w["style_no_recovery"] * (0.0 if recovery else 0.5 if regen else 1.0)
+          + w["style_status"] * ("status" in s.tags) + w["style_regenerator"] * regen
+          + w["style_def_pivot"] * has_pivot + w["style_stall_item"] * (s.item in STALL_ITEMS))
     return Profile(key=s.key(), species=s.species, types=tuple(s.types),
                    defense=tuple(dprof[t] for t in types), offense=offense, strength=strength,
-                   speed_control=reason is not None, bulky=is_bulky,
-                   pivot=is_bulky and ("pivot" in s.tags or s.ability == "regenerator"),
-                   is_mega=s.is_mega, is_z=s.is_z, speed_reason=reason, set=s)
+                   speed_control=reason is not None, bulky=is_bulky, pivot=has_pivot,
+                   is_mega=s.is_mega, is_z=s.is_z, speed_reason=reason, set=s, attack=attack,
+                   recovery=recovery, hazard="hazard" in s.tags,
+                   hazard_removal=any(mv.is_hazard_removal(m) for m in s.moves), style_value=sv)
 
 
 def score_parts(team: list[Profile], ntypes: int, weights: dict | None = None) -> dict[str, float]:
-    w = weights or WEIGHTS
-    parts = {"defense": 0.0, "offense": 0.0, "strength": 0.0, "speed": 0.0, "pivot": 0.0, "stacking": 0.0}
+    w = full_weights(weights)
+    parts = {"defense": 0.0, "offense": 0.0, "strength": 0.0, "speed": 0.0, "pivot": 0.0, "stacking": 0.0,
+             "style": 0.0}
     if not team:
         return parts
     d = 0.0
@@ -121,6 +219,8 @@ def score_parts(team: list[Profile], ntypes: int, weights: dict | None = None) -
         for t in p.types:
             counts[t] = counts.get(t, 0) + 1
     parts["stacking"] = -w["type_stack"] * sum(c - 2 for c in counts.values() if c >= 3)
+    parts["style"] = (sum(p.style_value for p in team) + w["style_hazard"] * any(p.hazard for p in team)
+                      + w["style_hazard_removal"] * any(p.hazard_removal for p in team))
     return parts
 
 
