@@ -5,14 +5,15 @@ import streamlit as st
 
 from engine.data_loader import GameData, load_data
 from engine.legality import Settings, allowed_species, opponent_species
-from engine.matchup import analyze, opponent_sets
+from engine.matchup import (analyze, candidate_battlers, matchup_column, opponent_sets, opponent_threats,
+                            sorted_candidates)
 from engine.scoring import make_profile, style_weights
 from engine.search import build_team
 from engine.sets import build_candidates
 from ui.cards import cards_grid_html, sprite_grid_html
 from ui.heatmap import heatmap_html, summary_html
 from ui.matchup_view import (MATRIX_LEGEND, assumed_set_html, counters_html, matrix_html, opp_head_html,
-                             ranking_html, wins_line)
+                             ranking_html, threats_html, wins_line)
 from ui.rtl_css import inject_css, ltr
 from ui.sidebar import render_sidebar
 
@@ -51,6 +52,35 @@ OPP_DEMO = ["garchomp", "dragapult", "toxapex", "kingambit", "volcarona", "zapdo
 @st.cache_resource(show_spinner=False, max_entries=32)
 def get_opponent_sets(settings: Settings, species: tuple[str, ...]):
     return opponent_sets(get_data(), list(species), settings)
+
+
+@st.cache_resource(show_spinner=False, max_entries=32)
+def get_opponent_threats(settings: Settings, species: tuple[str, ...]):
+    return opponent_threats(get_data(), get_opponent_sets(settings, species), settings)
+
+
+# Speed (Stage 3A): the tab 3 analysis is cached at three levels, all keyed by the settings, so a
+# result never changes, it is only reused: the candidates' battle stats per pool, one matchup column
+# per opponent (changing one opponent recomputes only its column), and the whole analysis.
+@st.cache_resource(show_spinner=False, max_entries=8)
+def get_candidate_battlers(settings: Settings, pool: tuple[str, ...]):
+    return candidate_battlers(get_data(), sorted_candidates(get_candidates(settings, pool)), settings.level)
+
+
+@st.cache_resource(show_spinner=False, max_entries=24)
+def get_matchup_column(settings: Settings, opp: str, pool: tuple[str, ...]):
+    data = get_data()
+    o = get_opponent_sets(settings, (opp,))[0]
+    threats = get_opponent_threats(settings, (opp,))[0]
+    cands = sorted_candidates(get_candidates(settings, pool))
+    return matchup_column(data, o, threats, cands, settings.level, get_candidate_battlers(settings, pool))
+
+
+@st.cache_resource(show_spinner=False, max_entries=8)
+def get_analysis(settings: Settings, opp: tuple[str, ...], pool: tuple[str, ...]):
+    columns = [get_matchup_column(settings, sid, pool) for sid in opp]
+    return analyze(get_data(), get_opponent_sets(settings, opp), get_candidates(settings, pool), settings.level,
+                   threats=get_opponent_threats(settings, opp), columns=columns)
 
 
 def load_demo(allowed: list[str]) -> None:
@@ -192,8 +222,7 @@ def tab_vs_opponent(data: GameData, settings: Settings) -> None:
         else:
             with st.spinner("מנתח את היריב…"):
                 pool = my if mine_only else allowed
-                cands = get_candidates(settings, tuple(sorted(pool)))
-                result = analyze(data, get_opponent_sets(settings, tuple(opp)), cands, settings.level)
+                result = get_analysis(settings, tuple(opp), tuple(sorted(pool)))
             st.session_state[TAB3_RESULT] = (settings, inputs, result)
 
     res = st.session_state.get(TAB3_RESULT)
@@ -207,18 +236,20 @@ def tab_vs_opponent(data: GameData, settings: Settings) -> None:
 
     st.subheader("מי מנצח כל יריב")
     st.caption("לכל פוקימון של היריב: 3 הפוקימונים הכי טובים נגדו, עם הסבר קצר. "
-               "החישוב הוא קרב 1 על 1: כל צד משתמש במהלך התוקף הכי טוב שלו נגד השני.")
+               "החישוב הוא קרב 1 על 1: הפוקימון שלך משתמש במהלכים מהסט שלו, והיריב במהלך הכי טוב "
+               "מתוך המהלכים הנפוצים שלו (רואים אותם בתוך \"הסט המשוער\").")
     # two opponents per row on wide screens (first one on the right, see .st-key-t3_opps in rtl_css);
     # Streamlit stacks the columns on a phone, keeping the order.
-    pairs = list(zip(a.opponents, a.counters))
+    pairs = list(zip(a.opponents, a.counters, a.threats))
     with st.container(key="t3_opps"):
         for i in range(0, len(pairs), 2):
             cols = st.columns(2)
-            for col, (o, ctrs) in zip(cols, pairs[i:i + 2]):
+            for col, (o, ctrs, pool) in zip(cols, pairs[i:i + 2]):
                 with col, st.container(border=True):
                     st.markdown(opp_head_html(data, o), unsafe_allow_html=True)
-                    with st.expander("הסט המשוער של היריב"):
+                    with st.expander("הסט המשוער של היריב ומהלכים נפוצים"):
                         st.markdown(assumed_set_html(data, o), unsafe_allow_html=True)
+                        st.markdown(threats_html(data, o, pool), unsafe_allow_html=True)
                     st.markdown(counters_html(data, ctrs), unsafe_allow_html=True)
 
     st.subheader("הדירוג הכללי")

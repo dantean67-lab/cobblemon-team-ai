@@ -183,12 +183,13 @@ def score_parts(team: list[Profile], ntypes: int, weights: dict | None = None) -
         return parts
     d = 0.0
     qf, cap = w["quad_weak_factor"], w["resist_cap"]
-    for i in range(ntypes):
+    w_shared, w_resist, w_immune = w["shared_weakness"], w["resist"], w["immune"]
+    # column i = every member's multiplier vs type i (same arithmetic order as a per-type loop)
+    for col in zip(*(p.defense[:ntypes] for p in team)):
         weak = 0.0
         res = 0
         imm = 0
-        for p in team:
-            x = p.defense[i]
+        for x in col:
             if x > 1:
                 weak += qf if x > 2 else 1.0
             elif x < 1:
@@ -198,16 +199,17 @@ def score_parts(team: list[Profile], ntypes: int, weights: dict | None = None) -
         if weak >= 2:
             net = weak - res
             if net > 0:
-                d -= w["shared_weakness"] * net * net
-        d += w["resist"] * min(res, cap) + (w["immune"] if imm else 0.0)
+                d -= w_shared * net * net
+        d += w_resist * min(res, cap) + (w_immune if imm else 0.0)
     parts["defense"] = d
     o = 0.0
-    for i in range(ntypes):
-        best = max(p.offense[i] for p in team)
+    w_cov, w_unhit = w["coverage"], w["unhittable"]
+    for col in zip(*(p.offense[:ntypes] for p in team)):
+        best = max(col)
         if best >= 2:
-            o += w["coverage"]
+            o += w_cov
         elif best < 1:
-            o -= w["unhittable"]
+            o -= w_unhit
     parts["offense"] = o
     parts["strength"] = w["strength"] * sum(p.strength for p in team)
     if not any(p.speed_control for p in team):

@@ -176,14 +176,45 @@ def hits_of(m: dict) -> int:
     return int(h) if h else 1
 
 
+# Speed caches (Stage 3A). Both hold pure functions of the loaded data, keyed by id() of the data dict
+# they read, so a different GameData never shares entries. Results are identical to computing directly
+# (tests/test_speed_identical.py).
+_TYPE_CACHE: dict[tuple, tuple[float, float]] = {}
+_MOVE_CACHE: dict[tuple, tuple] = {}
+
+
 def type_factor(data: GameData, move_type: str, defender: Fighter) -> tuple[float, float]:
     """(type-chart effectiveness, defensive ability multiplier for this type).
     The ability multiplier is 0 for immunities (Levitate vs Ground, Flash Fire vs Fire ...)."""
-    eff = effectiveness(data, move_type, defender.types)
-    ab = defender.ability
-    if ab == WONDER_GUARD and eff <= 1:
-        return eff, 0.0
-    return eff, ABILITY_TYPE_MODIFIERS.get(ab, {}).get(move_type, 1.0)
+    key = (id(data.typechart), move_type, defender.types, defender.ability)
+    out = _TYPE_CACHE.get(key)
+    if out is None:
+        eff = effectiveness(data, move_type, defender.types)
+        ab = defender.ability
+        if ab == WONDER_GUARD and eff <= 1:
+            out = (eff, 0.0)
+        else:
+            out = (eff, ABILITY_TYPE_MODIFIERS.get(ab, {}).get(move_type, 1.0))
+        _TYPE_CACHE[key] = out
+    return out
+
+
+def move_static(data: GameData, move_id: str) -> tuple:
+    """The fields of one move the damage formula reads, looked up once:
+    (damaging, type, hits, fixed damage, base power, special, offensive stat key, uses target's stat,
+    defensive stat key)."""
+    key = (id(data.moves), move_id)
+    out = _MOVE_CACHE.get(key)
+    if out is None:
+        m = data.moves[move_id]
+        special = m["category"] == "Special"
+        out = (mv.is_damaging(m), m["type"], hits_of(m), m.get("damage"),
+               m.get("basePower") or mv.VARIABLE_POWER_DEFAULT, special,
+               m.get("overrideOffensiveStat") or ("spa" if special else "atk"),
+               m.get("overrideOffensivePokemon") == "target",
+               m.get("overrideDefensiveStat") or ("spd" if special else "def"))
+        _MOVE_CACHE[key] = out
+    return out
 
 
 def _type_steps(x: int, eff: float) -> int:
@@ -209,30 +240,25 @@ def damage_rolls(data: GameData, attacker: Fighter, defender: Fighter, move_id: 
     """The 16 damage values (lowest to highest) of one use of the move. All zeros if it can't hurt.
     intimidate: both battlers are on the field, so each one's Intimidate has lowered the other's Atk.
     def_full_hp: the defender is at full HP (Multiscale)."""
-    m = data.moves[move_id]
-    if not mv.is_damaging(m):
+    damaging, mtype, hits, fixed, bp, special, off_key, target_stat, def_key = move_static(data, move_id)
+    if not damaging:
         return [0] * N_ROLLS
-    eff, ab_type = type_factor(data, m["type"], defender)
+    eff, ab_type = type_factor(data, mtype, defender)
     if eff == 0 or ab_type == 0:
         return [0] * N_ROLLS
-    hits = hits_of(m)
 
     # fixed damage (Seismic Toss, Night Shade: "damage": "level"; Dragon Rage / Sonic Boom: a number)
-    fixed = m.get("damage")
     if fixed is not None:
         d = attacker.level if fixed == "level" else int(fixed)
         return [d * hits] * N_ROLLS
 
     # base power
-    bp = m.get("basePower") or mv.VARIABLE_POWER_DEFAULT
     tech = attacker.mods["bp"]
     if tech and bp <= tech[0]:
         bp = modify(bp, _m4096(tech[1]))
 
     # offensive stat (Body Press uses Def, Foul Play uses the target's Atk)
-    special = m["category"] == "Special"
-    off_key = m.get("overrideOffensiveStat") or ("spa" if special else "atk")
-    off_owner = defender if m.get("overrideOffensivePokemon") == "target" else attacker
+    off_owner = defender if target_stat else attacker
     attack = off_owner.stats[off_key]
     if off_key == "atk":
         stage = atk_stage(off_owner, defender if off_owner is attacker else attacker, intimidate)
@@ -245,7 +271,6 @@ def damage_rolls(data: GameData, attacker: Fighter, defender: Fighter, move_id: 
         attack = modify(attack, chain(off_mods))
 
     # defensive stat (Psyshock hits Def)
-    def_key = m.get("overrideDefensiveStat") or ("spd" if special else "def")
     defense = defender.stats[def_key]
     def_mods = defender.mods["def"].get(def_key, ())
     if def_mods:
@@ -255,7 +280,7 @@ def damage_rolls(data: GameData, attacker: Fighter, defender: Fighter, move_id: 
     base = math.floor(math.floor(math.floor(2 * attacker.level / 5 + 2) * bp * attack / defense) / 50) + 2
 
     stab = 1.0
-    if m["type"] in attacker.types:
+    if mtype in attacker.types:
         stab = attacker.mods["stab"]
     final_mods = list(attacker.mods["final"])
     x = defender.mods["taken_full_hp"]

@@ -100,6 +100,8 @@ th.tot-w { color: #ff8a80; } th.tot-r { color: #81e6a1; }
 /* tab 3: opponent blocks, counters, ranking, matchup matrix */
 .opp-head { display: flex; gap: 10px; align-items: center; direction: rtl; }
 .opp-head img { width: 64px; height: 64px; flex: 0 0 64px; image-rendering: pixelated; background: rgba(255,255,255,0.05); border-radius: 12px; }
+.threat-title { margin-top: 10px; font-size: 0.9rem; }
+.mv-pct { opacity: 0.7; font-size: 0.8rem; }
 .set-note { font-size: 0.8rem; opacity: 0.75; margin-top: 6px; }
 .ctr-list { direction: rtl; display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .ctr { display: flex; gap: 8px; align-items: flex-start; background: rgba(255,255,255,0.04); border-radius: 10px; padding: 5px 7px; }

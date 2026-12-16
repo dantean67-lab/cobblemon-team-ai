@@ -419,12 +419,18 @@ def flatten_sets(raw_sets: dict, species_ids: set) -> dict:
     return out
 
 
+USAGE_MOVE_KEEP = 0.10   # always keep moves with at least this usage share
+
+
 def compact_usage(nd: dict, ou: dict, species_ids: set) -> dict:
     out = {}
 
-    def top(d, n):
-        return {toid(k): round(v, 4) for k, v in sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
-                if toid(k) not in ("nothing", "")}
+    def top(d, n, keep_at_least=None):
+        """The n most used entries, plus (moves) every entry with usage >= keep_at_least
+        (engine/threats.py needs every move with >= 10% usage)."""
+        ranked = sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))
+        return {toid(k): round(v, 4) for i, (k, v) in enumerate(ranked)
+                if (i < n or (keep_at_least is not None and v >= keep_at_least)) and toid(k) not in ("nothing", "")}
 
     for src_name, src in (("gen9ou", ou), ("gen9nationaldex", nd)):  # natdex overrides ou
         for name, p in src["pokemon"].items():
@@ -433,7 +439,7 @@ def compact_usage(nd: dict, ou: dict, species_ids: set) -> dict:
                 continue
             out[sid] = {"usage": round(p["usage"]["weighted"], 5), "src": src_name,
                         "abilities": top(p.get("abilities", {}), 3), "items": top(p.get("items", {}), 6),
-                        "moves": top(p.get("moves", {}), 12), "tera": top(p.get("teraTypes", {}), 3)}
+                        "moves": top(p.get("moves", {}), 12, USAGE_MOVE_KEEP), "tera": top(p.get("teraTypes", {}), 3)}
     return out
 
 

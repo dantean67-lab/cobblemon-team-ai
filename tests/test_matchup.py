@@ -6,7 +6,7 @@ import time
 import pytest
 
 from engine.legality import Settings, allowed_species, is_legendary, opponent_species
-from engine.matchup import COUNTER_MAX_PCT, analyze, explain_he, matchup, opponent_sets
+from engine.matchup import opponent_threats, COUNTER_MAX_PCT, analyze, explain_he, matchup, opponent_sets
 from engine.sets import build_candidates, build_set
 
 DEMO_OPP = ["garchomp", "dragapult", "toxapex", "kingambit", "volcarona", "zapdos"]
@@ -157,8 +157,9 @@ def test_under_one_second(data, which, default_settings, default_candidates, all
     settings, cands = ((default_settings, default_candidates) if which == "default"
                        else (all_on_settings, all_on_candidates))
     opp = opponent_sets(data, DEMO_OPP, settings)
+    threats = opponent_threats(data, opp, settings)   # the app path: opponents use their threat pools
     t = time.perf_counter()
-    analyze(data, opp, cands, settings.level)
+    analyze(data, opp, cands, settings.level, threats=threats)
     assert time.perf_counter() - t < 1.0
 
 

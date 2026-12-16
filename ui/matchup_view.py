@@ -14,7 +14,7 @@ from .sprites import img_tag
 
 LABEL_HE = {"counter": "Counter", "check": "Check", "bad": "בעייתי"}
 LABEL_HELP = {
-    "counter": "נכנס בבטחה (מקבל פחות מ-35%) ומנצח",
+    "counter": "נכנס בבטחה (מקבל פחות מ-35% גם מהמהלך הכי חזק של היריב) ומנצח",
     "check": "מנצח 1 על 1, אבל לא נכנס בבטחה",
     "bad": "מפסיד",
 }
@@ -42,6 +42,28 @@ def assumed_set_html(data: GameData, s: PokemonSet) -> str:
             f'<div class="moves">{moves}</div>'
             '<div class="rtl set-note">⚠️ זה הסט שהמנוע בונה לפוקימון הזה בהגדרות הנוכחיות. '
             'הסט האמיתי של היריב יכול להיות שונה.</div>')
+
+
+def threats_html(data: GameData, s: PokemonSet, moves: tuple[str, ...] | list[str]) -> str:
+    """The opponent's threat pool (engine/threats.py) with each move's Smogon usage % when known."""
+    usage = data.usage.get(s.species, {}).get("moves", {})
+    in_set = set(s.moves)
+    items = []
+    for m in moves:
+        pct = usage.get(m)
+        tail = f" · {round(pct * 100)}%" if pct is not None else ""
+        items.append(f'<div class="move" style="border-left-color:{TYPE_COLORS.get(data.moves[m]["type"], "#888")}">'
+                     f'{html.escape(data.moves[m]["name"])}<span class="mv-pct">{tail}</span></div>')
+    extra = [m for m in moves if m not in in_set]
+    if not usage and extra:
+        foot = "אין נתוני שימוש לפוקימון הזה, אז נוספו מהלך STAB ומהלך כיסוי שהוא יכול ללמוד."
+    elif not usage:
+        foot = "אין נתוני שימוש לפוקימון הזה."
+    else:
+        foot = f"מהסט, ועוד כל מהלך תוקף עם לפחות 10% שימוש ב-{ltr('Smogon')} שהוא יכול ללמוד בקובלמון."
+    return ('<div class="rtl threat-title"><b>מהלכים נפוצים שנלקחו בחשבון</b></div>'
+            f'<div class="moves">{"".join(items)}</div>'
+            f'<div class="rtl set-note">{foot} המנוע מניח שהיריב משתמש במהלך הכי מסוכן מהרשימה נגד כל פוקימון.</div>')
 
 
 def _why(data: GameData, m: Matchup) -> str:

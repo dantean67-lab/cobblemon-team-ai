@@ -98,6 +98,14 @@ def se_types(data: GameData, move_ids) -> set[str]:
     return hit
 
 
+def coverage_value(data: GameData, mid: str, value: float, covered: set[str], used_types: set[str]) -> float:
+    """The generator's coverage score: move_value, halved when the move's type is already used,
+    times (1 + 0.6 per type it newly hits super effectively)."""
+    new = se_types(data, [mid]) - covered
+    dup = 0.5 if data.moves[mid]["type"] in used_types else 1.0
+    return value * dup * (1 + 0.6 * len(new))
+
+
 def stealth_rock_weak(data: GameData, types) -> bool:
     return "Rock" in data.types and effectiveness(data, "Rock", types) >= 2
 
@@ -186,12 +194,7 @@ def generate_moves(data: GameData, legal: list[str], types: list[str], bs: list[
         stab_types = {data.moves[m]["type"] for m in chosen if mv.is_damaging(data.moves[m])}
         cands = damaging(attacker)
 
-        def cov_value(m):
-            new = se_types(data, [m]) - covered
-            dup = 0.5 if data.moves[m]["type"] in stab_types else 1.0
-            return value[m] * dup * (1 + 0.6 * len(new))
-
-        nxt = best(cands, cov_value)
+        nxt = best(cands, lambda m: coverage_value(data, m, value[m], covered, stab_types))
         if nxt is None:  # nothing damaging left: take any remaining legal move with a tag, then anything
             rest = [m for m in pool if m not in chosen]
             nxt = best(rest, lambda m: len(tags[m]) * 10 + (data.moves[m].get("basePower") or 0) / 100)
