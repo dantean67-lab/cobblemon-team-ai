@@ -25,6 +25,10 @@ Cobblemon files used (from the tag):
 - `common/src/main/resources/data/cobblemon/species/**.json` → merged into `data/raw/cobblemon_species.json`
 - `common/src/main/resources/assets/cobblemon/lang/en_us.json` → `item.cobblemon.<id>` keys → `data/raw/cobblemon_items.json`
 
+Sprites are loaded by the browser from https://play.pokemonshowdown.com/sprites/gen5/ . The ones that don't
+exist there are listed in `data/processed/missing_sprites.json` (built by `scripts/check_sprites.py`) and
+shown as a placeholder.
+
 ## Credits
 
 - **Pokémon Showdown** (Smogon / Guangcong Luo and contributors) — battle data and sprites.
@@ -41,6 +45,7 @@ Requirements: Python 3.11+, `git`, Node.js (only to convert Showdown's `.js` dat
 ```bash
 python scripts/update_data.py            # download everything and rebuild data/processed
 python scripts/update_data.py --offline  # rebuild data/processed from data/raw only
+python scripts/check_sprites.py          # check every sprite once (~30 seconds)
 pytest                                   # must pass before pushing
 ```
 
