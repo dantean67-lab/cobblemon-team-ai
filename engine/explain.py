@@ -488,7 +488,7 @@ def fallback_fields(facts: dict) -> dict[str, str]:
     main = facts.get("main_attacker")
     if beats:
         best = sorted(beats.items(), key=lambda kv: -len(kv[1]))[:3]
-        win = " ".join(f"{name} עם {move} מנצח את {_join(vs)}." for (name, move), vs in best)
+        win = " ".join(f"נגד {_join(vs)} שולחים את {name} עם {move}." for (name, move), vs in best)
     elif main:
         win = f"התוקף המרכזי הוא {main['name']}: "
         win += f"הוא מתחזק עם {main['setup_move']} ואז תוקף עם {main['move']}." if main.get("setup_move") \

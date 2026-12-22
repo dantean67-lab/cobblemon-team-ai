@@ -132,6 +132,7 @@ table.hm.mx td.tot-r { left: 0; }
 
 /* strategy explanation */
 .explain { background: #1c2230; border: 1px solid #2c3446; border-radius: 12px; padding: 10px 14px; line-height: 1.75; overflow-wrap: anywhere; }
+.explain [dir="ltr"] { white-space: nowrap; }  /* never break inside a name like Rotom-Wash */
 .ex-row + .ex-row { margin-top: 10px; }
 .ex-title { font-weight: 700; }
 
