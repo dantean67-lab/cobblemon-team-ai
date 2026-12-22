@@ -130,6 +130,12 @@ table.hm.mx td.tot-r { left: 0; }
 .st-key-t3_opps [data-testid="stHorizontalBlock"] { flex-direction: row-reverse; }
 .mx-legend { font-size: 0.82rem; opacity: 0.9; line-height: 1.9; }
 
+/* Showdown export: Streamlit shows the st.code copy button only on hover, which a phone doesn't have.
+   Keep it always visible, with a finger-sized (40px+) target. */
+[data-testid="stCode"] > div:has([data-testid="stElementToolbarButton"]) { opacity: 1 !important; visibility: visible !important; }
+[data-testid="stCode"] [data-testid="stElementToolbarButton"] { visibility: visible !important; }
+[data-testid="stCode"] [data-testid="stElementToolbarButton"] button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
 @media (max-width: 640px) {
   .block-container { padding-left: 0.6rem; padding-right: 0.6rem; }
   h1 { font-size: 1.7rem !important; }

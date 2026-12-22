@@ -76,7 +76,7 @@ def card_html(data: GameData, s: PokemonSet, contribution: dict | None, level: i
     why = f'<div class="why">💡 {why_line(contribution)}</div>' if contribution else ""
     if extra:
         why += f'<div class="why why-extra">{extra}</div>'
-    return (f'<div class="poke-card"><div class="pc-head">{img_tag(form, s.name)}<div>'
+    return (f'<div class="poke-card"><div class="pc-head">{img_tag(form)}<div>'
             f'<div class="pc-name">{ltr(s.name)}</div><div class="badge-row">{badges}</div>'
             f'<span class="role">{ROLE_HE.get(s.role, s.role)}</span></div></div>'
             f'<div class="pc-rows">{"<br>".join(rows)}</div>'
@@ -95,5 +95,5 @@ def sprite_grid_html(data: GameData, species_ids: list[str]) -> str:
     cells = []
     for sid in species_ids:
         sp = data.species[sid]
-        cells.append(f'<div class="sprite-cell">{img_tag(sp, sp["name"])}<div dir="ltr">{html.escape(sp["name"])}</div></div>')
+        cells.append(f'<div class="sprite-cell">{img_tag(sp)}<div dir="ltr">{html.escape(sp["name"])}</div></div>')
     return f'<div class="sprite-grid">{"".join(cells)}</div>'

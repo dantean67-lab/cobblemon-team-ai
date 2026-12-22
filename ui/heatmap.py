@@ -27,7 +27,7 @@ def _cell(x: float) -> str:
 
 
 def heatmap_html(data: GameData, team: list[Profile]) -> str:
-    head = "".join(f'<th>{img_tag(data.species[p.set.form], p.set.name)}<div class="hm-name">{html.escape(p.set.name)}</div></th>'
+    head = "".join(f'<th>{img_tag(data.species[p.set.form])}<div class="hm-name">{html.escape(p.set.name)}</div></th>'
                    for p in team)
     rows = []
     for i, t in enumerate(data.types):

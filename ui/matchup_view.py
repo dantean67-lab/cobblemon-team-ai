@@ -27,7 +27,7 @@ def label_chip(label: str) -> str:
 
 def opp_head_html(data: GameData, s: PokemonSet) -> str:
     badges = "".join(type_badge(t) for t in s.types)
-    return (f'<div class="opp-head">{img_tag(data.species[s.form], s.name)}<div>'
+    return (f'<div class="opp-head">{img_tag(data.species[s.form])}<div>'
             f'<div class="pc-name">{ltr(s.name)}</div><div class="badge-row">{badges}</div></div></div>')
 
 
@@ -77,7 +77,7 @@ def counters_html(data: GameData, counters: list[Matchup]) -> str:
     rows = []
     for m in counters:
         c = m.cand
-        rows.append(f'<div class="ctr">{img_tag(data.species[c.form], c.name)}<div class="ctr-body">'
+        rows.append(f'<div class="ctr">{img_tag(data.species[c.form])}<div class="ctr-body">'
                     f'<div class="ctr-name">{ltr(c.name)} {label_chip(m.label)}</div>'
                     f'<div class="ctr-why">{_why(data, m)}</div></div></div>')
     return '<div class="ctr-list">' + "".join(rows) + "</div>"
@@ -86,7 +86,7 @@ def counters_html(data: GameData, counters: list[Matchup]) -> str:
 def ranking_html(data: GameData, ranking, n_opp: int) -> str:
     rows = []
     for i, (s, total, wins, counters) in enumerate(ranking, 1):
-        rows.append(f'<tr><td>{i}</td><td class="rk-name">{img_tag(data.species[s.form], s.name)}'
+        rows.append(f'<tr><td>{i}</td><td class="rk-name">{img_tag(data.species[s.form])}'
                     f'<span dir="ltr">{html.escape(s.name)}</span></td><td>{total:.1f}</td>'
                     f'<td>{wins}/{n_opp}</td><td>{counters}</td></tr>')
     return ('<div class="hm-wrap"><table class="rk"><thead><tr><th>#</th><th>פוקימון</th><th>ציון</th>'
@@ -100,7 +100,7 @@ def _hits(n: float) -> str:
 def matrix_html(data: GameData, matrix: list[list[Matchup]], opponents: list[PokemonSet]) -> str:
     """Team members (rows) x opponent members (columns). The member column sticks to the right edge
     (RTL start), so on a phone only the opponent columns scroll sideways."""
-    head = "".join(f'<th>{img_tag(data.species[o.form], o.name)}<div class="hm-name">{html.escape(o.name)}</div></th>'
+    head = "".join(f'<th>{img_tag(data.species[o.form])}<div class="hm-name">{html.escape(o.name)}</div></th>'
                    for o in opponents)
     body = []
     for row in matrix:
@@ -110,7 +110,7 @@ def matrix_html(data: GameData, matrix: list[list[Matchup]], opponents: list[Pok
             f'<b><bdi>{_hits(m.mine.hits)}</bdi></b><span class="mx-sep">/</span><bdi>{_hits(m.theirs.hits)}</bdi></td>'
             for m in row)
         wins = sum(m.win for m in row)
-        body.append(f'<tr><td class="atk mem">{img_tag(data.species[me.form], me.name)}'
+        body.append(f'<tr><td class="atk mem">{img_tag(data.species[me.form])}'
                     f'<div class="hm-name">{html.escape(me.name)}</div></td>{cells}'
                     f'<td class="tot tot-r">{wins}</td></tr>')
     return (f'<div class="hm-wrap"><table class="hm mx"><thead><tr><th class="atk">הקבוצה שלך</th>{head}'
