@@ -4,7 +4,7 @@ from __future__ import annotations
 import html
 
 from engine.data_loader import GameData
-from engine.scoring import Profile, pivot_member
+from engine.scoring import Profile, team_summary
 
 from .rtl_css import ltr, type_badge
 from .sprites import img_tag
@@ -41,23 +41,6 @@ def heatmap_html(data: GameData, team: list[Profile]) -> str:
     return (f'<div class="hm-wrap"><table class="hm"><thead><tr><th class="atk">סוג תוקף</th>{head}'
             f'<th class="tot tot-w">חלש</th><th class="tot tot-r">עמיד</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div>')
-
-
-def team_summary(data: GameData, team: list[Profile]) -> dict:
-    types = data.types
-    shared = []
-    for i, t in enumerate(types):
-        weak = sum(1 for p in team if p.defense[i] > 1)
-        res = sum(1 for p in team if p.defense[i] < 1)
-        if weak >= 2 and weak > res:
-            shared.append((weak - res, weak, t, res))
-    shared.sort(key=lambda x: (-x[0], -x[1], x[2]))
-    uncovered = [t for i, t in enumerate(types) if max(p.offense[i] for p in team) < 2]
-    unhittable = [t for i, t in enumerate(types) if max(p.offense[i] for p in team) < 1]
-    speed = [p.set.name for p in team if p.speed_control]
-    piv = pivot_member(team, data)
-    return {"shared": shared[:4], "uncovered": uncovered, "unhittable": unhittable, "speed": speed,
-            "pivot": piv.set.name if piv else None, "pivot_full": bool(piv and piv.pivot)}
 
 
 def summary_html(data: GameData, team: list[Profile]) -> str:

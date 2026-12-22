@@ -1,9 +1,10 @@
-"""Cobblemon Team AI — בונה הקבוצות לקובלמון (Stage 2B: tabs 1, 2 and 3, no LLM)."""
+"""Cobblemon Team AI — בונה הקבוצות לקובלמון (tabs 1, 2 and 3; the AI only explains)."""
 from __future__ import annotations
 
 import streamlit as st
 
 from engine.data_loader import GameData, load_data
+from engine.explain import opponent_facts, team_facts
 from engine.legality import Settings, allowed_species, opponent_species
 from engine.matchup import (analyze, candidate_battlers, matchup_column, opponent_sets, opponent_threats,
                             sorted_candidates)
@@ -12,6 +13,7 @@ from engine.search import build_team
 from engine.sets import build_candidates
 from engine.showdown import export_team
 from ui.cards import cards_grid_html, sprite_grid_html
+from ui.explain_view import render_explanation
 from ui.heatmap import heatmap_html, summary_html
 from ui.matchup_view import (MATRIX_LEGEND, assumed_set_html, counters_html, matrix_html, opp_head_html,
                              ranking_html, threats_html, wins_line)
@@ -103,8 +105,9 @@ def render_export(data: GameData, members, level: int) -> None:
     st.code(export_team(data, members, level), language=None, height=EXPORT_HEIGHT)
 
 
-def render_result(data: GameData, result, level: int, title: str, note_html: str | None = None) -> None:
-    """Cards, summary and heatmap of a TeamResult (shared by every tab)."""
+def render_result(data: GameData, result, level: int, title: str, tab: str, note_html: str | None = None,
+                  style: str | None = None) -> None:
+    """Cards, summary, explanation, heatmap and export of a TeamResult (tabs 1 and 2)."""
     st.subheader(title)
     if note_html:
         st.markdown(f'<div class="rtl">{note_html}</div>', unsafe_allow_html=True)
@@ -112,6 +115,7 @@ def render_result(data: GameData, result, level: int, title: str, note_html: str
     profiles = [make_profile(data, s) for s in result.members]
     st.subheader("סיכום")
     st.markdown(summary_html(data, profiles), unsafe_allow_html=True)
+    render_explanation(data, tab, team_facts(data, result.members, style))
     st.subheader("מפת חולשות")
     st.caption("כמה נזק כל סוג התקפה עושה לכל חבר בקבוצה (כולל יכולות כמו Levitate). "
                "בטלפון גוללים הצידה: עמודת הסוגים והסיכומים נשארות במקום.")
@@ -154,7 +158,7 @@ def tab_my_team(data: GameData, settings: Settings) -> None:
         st.info("ההגדרות או הבחירה השתנו — לחצו שוב על \"בנה קבוצה\" כדי לעדכן.")
     if len(result.members) < 6:
         st.info(f"נבחרו רק {len(result.members)} פוקימונים, אז הקבוצה נבנתה מכולם (פחות מ-6).")
-    render_result(data, result, res_settings.level, "הקבוצה שלך")
+    render_result(data, result, res_settings.level, "הקבוצה שלך", "tab1")
 
 
 STYLE_LABELS = {"offense": "התקפה", "balance": "מאוזן", "stall": "סטול"}
@@ -200,7 +204,7 @@ def tab_from_scratch(data: GameData, settings: Settings) -> None:
         fav = next((m.name for m in result.members if m.species == res_must), None)
         if fav:
             note = f"⭐ נעול בקבוצה: {ltr(fav)}"
-    render_result(data, result, res_settings.level, title, note)
+    render_result(data, result, res_settings.level, title, "tab2", note, res_style)
     st.caption(f"נבדקו {result.pool_size} פוקימונים מותרים.")
 
 
@@ -291,6 +295,7 @@ def tab_vs_opponent(data: GameData, settings: Settings) -> None:
     st.caption("שורות: הקבוצה שלך. עמודות: היריב. בטלפון גוללים הצידה: עמודת הקבוצה נשארת במקום.")
     st.markdown(matrix_html(data, a.matrix, a.opponents), unsafe_allow_html=True)
     st.markdown(MATRIX_LEGEND, unsafe_allow_html=True)
+    render_explanation(data, "tab3", opponent_facts(data, a))
     st.caption(f"ציון קבוצה: {team.score:.1f} · זמן חישוב: {a.elapsed * 1000:.0f} ms")
     render_export(data, team.members, level)
 

@@ -239,6 +239,24 @@ def pivot_member(team: list[Profile], data: GameData) -> Profile | None:
     return min(pool, key=lambda p: (-sum(1 for x in p.defense if x < 1), -bulk(p.set.bs), p.species))
 
 
+def team_summary(data: GameData, team: list[Profile]) -> dict:
+    """Shared weaknesses, coverage gaps, speed control and pivot (the summary box and the explanation facts)."""
+    types = data.types
+    shared = []
+    for i, t in enumerate(types):
+        weak = sum(1 for p in team if p.defense[i] > 1)
+        res = sum(1 for p in team if p.defense[i] < 1)
+        if weak >= 2 and weak > res:
+            shared.append((weak - res, weak, t, res))
+    shared.sort(key=lambda x: (-x[0], -x[1], x[2]))
+    uncovered = [t for i, t in enumerate(types) if max(p.offense[i] for p in team) < 2]
+    unhittable = [t for i, t in enumerate(types) if max(p.offense[i] for p in team) < 1]
+    speed = [p.set.name for p in team if p.speed_control]
+    piv = pivot_member(team, data)
+    return {"shared": shared[:4], "uncovered": uncovered, "unhittable": unhittable, "speed": speed,
+            "pivot": piv.set.name if piv else None, "pivot_full": bool(piv and piv.pivot)}
+
+
 def explain_member(data: GameData, team: list[Profile], idx: int, weights: dict | None = None) -> dict:
     """Score contribution of member idx and the concrete facts behind it (for the "why chosen" line)."""
     types = data.types

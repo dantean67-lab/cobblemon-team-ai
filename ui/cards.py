@@ -4,16 +4,13 @@ from __future__ import annotations
 import html
 
 from engine.data_loader import GameData
+from engine.explain import ROLE_HE
 from engine.sets import PokemonSet
 from engine.stats import STAT_KEYS, calc_all
 
 from .rtl_css import TYPE_COLORS, ltr, type_badge
 from .sprites import img_tag
 
-ROLE_HE = {
-    "phys_att": "תוקף פיזי", "spec_att": "תוקף מיוחד", "mixed_att": "תוקף משולב", "phys_wall": "חומה פיזית", "spec_wall": "חומה מיוחדת",
-    "pivot": "Pivot", "hazard": "מניח מלכודות", "support": "תמיכה", "speed": "שליטה במהירות",
-}
 STAT_LABEL = {"hp": "HP", "atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe"}
 SPEED_REASON_HE = {
     "fast": "מהיר מאוד", "scarf": "מחזיק Choice Scarf", "priority": "יש לו מהלך עדיפות",
