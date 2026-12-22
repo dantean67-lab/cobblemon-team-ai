@@ -211,7 +211,7 @@ def check(data, case, text) -> list[str]:
     while got := r.take("רק {name} מנצח את {opps}, אז חשוב לשמור עליו."):
         said += [(o, got["name"]) for o in listed(got["opps"])]
     expect(sorted(said), sorted((o, names[0]) for o, names in beaten.items() if len(names) == 1), "only one beats")
-    got = r.take("מול {opps} אף אחד בקבוצה לא נכנס בבטחה, אז מכניסים את מי שמנצח רק אחרי שפוקימון שלכם נפל.")
+    got = r.take("מול {opps} אין בקבוצה מי שגם נכנס בבטחה וגם מנצח, אז מכניסים את מי שמנצח רק אחרי שפוקימון שלכם נפל.")
     expect(listed(got and got["opps"]), [o for o, names in beaten.items() if names and not counters[o]],
            "a Check but no Counter")
     mult = {t: [defensive_multiplier(data, t, s.types, s.ability) for s in team.values()] for t in data.types}
@@ -287,7 +287,7 @@ def test_the_cases_reach_every_sentence(texts):
                   "המלכודת Stealth Rock", "המלכודת Spikes", "המלכודת Toxic Spikes", "המלכודת Sticky Web",
                   "יוצא ומכניס במקומו", "נוח להחליף ממנו", "המהיר ביותר", "הפוקימונים של היריב", "את כל הפוקימונים",
                   "התוקף המרכזי", "ממשיכים עם", "שמתחזק עם", "שתוקף עם", "שולחים את", "מנצחת לאט", "שמנצח לבד",
-                  "רק ", "נכנס בבטחה", "החולשה הגדולה", "כדאי להכניס", "אין לקבוצה חולשה", "פוגע חזק", "פוקימון מהיר"]:
+                  "רק ", "גם נכנס בבטחה וגם מנצח", "החולשה הגדולה", "כדאי להכניס", "אין לקבוצה חולשה", "פוגע חזק", "פוקימון מהיר"]:
         assert words in everything, words
 
 

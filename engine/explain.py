@@ -540,7 +540,7 @@ def fallback_fields(facts: dict) -> dict[str, str]:
     # the answers are sorted Counter first, so a Check in front means there is no Counter
     no_counter = [m["vs"] for m in matchups or [] if m["answers"] and m["answers"][0][1] == RESULT["check"]]
     if no_counter:
-        watch.append(f"מול {_join(no_counter)} אף אחד בקבוצה לא נכנס בבטחה, "
+        watch.append(f"מול {_join(no_counter)} אין בקבוצה מי שגם נכנס בבטחה וגם מנצח, "
                      "אז מכניסים את מי שמנצח רק אחרי שפוקימון שלכם נפל.")
     no_weakness = "אין לקבוצה חולשה משותפת גדולה."
     if facts["shared_weaknesses"]:
