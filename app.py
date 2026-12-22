@@ -17,6 +17,7 @@ from ui.matchup_view import (MATRIX_LEGEND, assumed_set_html, counters_html, mat
                              ranking_html, threats_html, wins_line)
 from ui.rtl_css import inject_css, ltr
 from ui.sidebar import render_sidebar
+from ui.url_state import restore, sync
 
 st.set_page_config(page_title="Cobblemon Team AI", page_icon="⚔️", layout="wide",
                    initial_sidebar_state="collapsed")
@@ -128,6 +129,10 @@ def tab_my_team(data: GameData, settings: Settings) -> None:
                             format_func=lambda sid: data.species[sid]["name"],
                             placeholder="חפשו פוקימון באנגלית…")
     st.session_state[MY_SELECTION] = list(picked)
+    st.caption("הבחירה שלכם נשמרת בקישור של הדף. שמרו אותו במועדפים כדי לחזור לאותם פוקימונים.")
+    note = sync(data)  # the sidebar ran before the tabs, so every saved value is final here
+    if note:
+        st.caption(f"⚠️ {note}")
     if picked:
         st.markdown(sprite_grid_html(data, picked), unsafe_allow_html=True)
     c1, c2 = st.columns(2)
@@ -298,6 +303,7 @@ def main() -> None:
     if not data.cobblemon_ok:
         st.warning("⚠️ לא הצלחנו לטעון את נתוני קובלמון. משתמשים בנתוני Showdown בלבד: כל הפוקימונים מוצגים "
                    "(גם כאלה שאולי לא קיימים בקובלמון), והמהלכים הם מכל הדורות.")
+    restore(data)  # first run of a session: fill the widgets from the page URL
     settings = render_sidebar(data)
     t1, t2, t3 = st.tabs(["הקבוצה שלי", "קבוצה מאפס", "נגד יריב"])
     with t1:
