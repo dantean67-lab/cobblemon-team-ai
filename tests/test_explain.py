@@ -171,9 +171,9 @@ def test_facts_and_fallback_on_real_teams(data, vocab):
         for i in range(8):
             cands = build_candidates(data, rnd.sample(allowed, rnd.choice([1, 3, 12, 30])), settings)
             members = build_team(data, cands).members
-            cases += [team_facts(data, members), team_facts(data, members, ("offense", "balance", "stall")[i % 3])]
+            cases += [team_facts(data, members, 50), team_facts(data, members, 50, ("offense", "balance", "stall")[i % 3])]
             o = opponent_sets(data, rnd.sample(opps, rnd.choice([1, 6])), settings)
-            cases.append(opponent_facts(data, analyze(data, o, cands, 50, threats=opponent_threats(data, o, settings))))
+            cases.append(opponent_facts(data, analyze(data, o, cands, 50, threats=opponent_threats(data, o, settings)), 50))
         for facts in cases:
             text = fallback_fields(facts)
             assert set(text) == set(FIELDS) and validate(text, facts, vocab) == [], text
@@ -187,14 +187,14 @@ def test_facts_follow_the_engine(data):
     settings = Settings()
     cands = build_candidates(data, allowed_species(data, settings), settings)
     members = build_team(data, cands, weights=style_weights("stall")).members
-    facts = team_facts(data, members, "stall")
+    facts = team_facts(data, members, 50, "stall")
     assert facts["style"] == "stall" and len(facts["team"]) == 6
     for f, s in zip(facts["team"], members):
         assert f["name"] == data.species[s.form]["name"] and f["nature"] == s.nature
         assert f["item"] == data.items[s.item]["name"] and f["ability"] == data.abilities[s.ability]["name"]
         assert [m[0] for m in f["moves"]] == [data.moves[m]["name"] for m in s.moves]
-    assert facts_key(facts) == facts_key(team_facts(data, members, "stall"))
-    assert facts_key(facts) != facts_key(team_facts(data, members))
+    assert facts_key(facts) == facts_key(team_facts(data, members, 50, "stall"))
+    assert facts_key(facts) != facts_key(team_facts(data, members, 50))
 
 
 # ---- service ---------------------------------------------------------------------------------
@@ -345,7 +345,8 @@ def test_http_errors_are_short_and_never_hold_the_key(monkeypatch, result, kind,
 
 @pytest.fixture
 def app(monkeypatch):
-    """(AppTest with a built demo team, the list of request bodies, set_answer)."""
+    """(AppTest with a built demo team, the list of request bodies, set_answer), with the AI text switched on."""
+    monkeypatch.setattr(explain_view, "AI_EXPLANATION", True)
     explain_view.get_service.clear()
     sent, answer = [], [None]
 
@@ -426,6 +427,28 @@ def test_app_button_in_every_tab(app):
     assert len(facts) == 3 and facts[1]["style"] == "balance" and "matchups" not in facts[0]
     assert [o["name"] for o in facts[2]["opponents"]] == [m["vs"] for m in facts[2]["matchups"]] and \
         len(facts[2]["matchups"]) == 6
+
+
+def test_switched_off_nothing_is_sent(app, monkeypatch):
+    """The default: the automatic text right after the team, with no button, no caption and no request."""
+    start, sent, answer = app
+    monkeypatch.undo()                          # the real switch
+    assert explain_view.AI_EXPLANATION is False
+
+    def post(*a, **kw):
+        sent.append(kw)
+        raise AssertionError("nothing may be sent")
+    monkeypatch.setattr(groq_client.requests, "post", post)
+    for key in (KEY, None):
+        at = start(key)
+        at.button(key="build2").click().run()
+        at.button(key="t3_demo").click().run()
+        at.button(key="t3_go").click().run()
+        assert not at.exception and not sent
+        text = page(at)
+        assert text.count('class="explain rtl"') == 3 and "כדאי לפתוח עם" in text and "<br>נגד" in text
+        assert AI_CAPTION not in text and AUTO_CAPTION not in text and "לחיצה על הכפתור" not in text
+        assert not [b for b in at.button if b.label == BUTTON]
 
 
 def test_parse_answer():

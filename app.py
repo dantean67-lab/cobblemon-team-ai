@@ -1,4 +1,4 @@
-"""Cobblemon Team AI — בונה הקבוצות לקובלמון (tabs 1, 2 and 3; the AI only explains)."""
+"""Cobblemon Team AI — בונה הקבוצות לקובלמון (tabs 1, 2 and 3)."""
 from __future__ import annotations
 
 import streamlit as st
@@ -115,7 +115,7 @@ def render_result(data: GameData, result, level: int, title: str, tab: str, note
     profiles = [make_profile(data, s) for s in result.members]
     st.subheader("סיכום")
     st.markdown(summary_html(data, profiles), unsafe_allow_html=True)
-    render_explanation(data, tab, team_facts(data, result.members, style))
+    render_explanation(data, tab, team_facts(data, result.members, level, style))
     st.subheader("מפת חולשות")
     st.caption("כמה נזק כל סוג התקפה עושה לכל חבר בקבוצה (כולל יכולות כמו Levitate). "
                "בטלפון גוללים הצידה: עמודת הסוגים והסיכומים נשארות במקום.")
@@ -295,7 +295,7 @@ def tab_vs_opponent(data: GameData, settings: Settings) -> None:
     st.caption("שורות: הקבוצה שלך. עמודות: היריב. בטלפון גוללים הצידה: עמודת הקבוצה נשארת במקום.")
     st.markdown(matrix_html(data, a.matrix, a.opponents), unsafe_allow_html=True)
     st.markdown(MATRIX_LEGEND, unsafe_allow_html=True)
-    render_explanation(data, "tab3", opponent_facts(data, a))
+    render_explanation(data, "tab3", opponent_facts(data, a, level))
     st.caption(f"ציון קבוצה: {team.score:.1f} · זמן חישוב: {a.elapsed * 1000:.0f} ms")
     render_export(data, team.members, level)
 

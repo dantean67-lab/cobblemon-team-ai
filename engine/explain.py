@@ -1,9 +1,10 @@
-"""Strategy explanation, the pure part (Stage 3B): facts, vocabulary, validation and fallback text.
+"""Strategy explanation, the pure part: facts, the automatic Hebrew text, and the checks of an AI text.
 
-DATA DECIDES, AI EXPLAINS. The engine has already built the team. This module
-  1. turns it into a small dict of computed facts (team_facts / opponent_facts), the only thing sent to the model,
-  2. checks the model's Hebrew answer against those facts (validate) and removes what fails (repair),
-  3. writes the same four fields from Hebrew templates when there is no usable answer (fallback).
+The engine has already built the team. This module
+  1. turns it into a small dict of computed facts (team_facts / opponent_facts),
+  2. writes the four fields from Hebrew templates (fallback_fields): this is the text the app shows,
+  3. only when the AI text is on (AI_EXPLANATION in ui/explain_view.py, now off): checks the model's Hebrew
+     answer against the facts (validate) and removes what fails (repair).
 No network and no Streamlit here: see engine/groq_client.py and engine/explain_service.py.
 
 What the validation can and can't do: it checks every NAME (Pokémon, move, ability, item, nature, type),
@@ -18,6 +19,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from . import moves as mv
+from .damage import fighter, speed
 from .data_loader import GameData
 from .matchup import LABEL_ORDER, OpponentAnalysis
 from .scoring import make_profile, pivot_member, team_summary
@@ -36,7 +38,19 @@ ROLE_HE = {
     "spec_wall": "חומה מיוחדת", "pivot": "Pivot", "hazard": "מניח מלכודות", "support": "תמיכה",
     "speed": "שליטה במהירות",
 }
-STYLE_HE = {"offense": "התקפה", "balance": "מאוזן", "stall": "סטול"}
+STYLE_IDEA_HE = {
+    "offense": "זו קבוצה בסגנון התקפה: היא מנסה לנצח מהר.",
+    "balance": "זו קבוצה בסגנון מאוזן.",
+    "stall": "זו קבוצה בסגנון סטול: היא מגינה ומתישה את היריב לאט.",
+}
+# every move with the "hazard" tag must be here (tested)
+TRAP_HE = {
+    "Stealth Rock": "הוא מניח את המלכודת Stealth Rock, וכמעט כל פוקימון שהיריב מכניס נפגע ממנה.",
+    "Spikes": "הוא מניח את המלכודת Spikes, והיא פוגעת במי שהיריב מכניס, חוץ ממי שמעופף או מרחף.",
+    "Toxic Spikes": "הוא מניח את המלכודת Toxic Spikes, והיא יכולה להרעיל את מי שהיריב מכניס.",
+    "Sticky Web": "הוא מניח את המלכודת Sticky Web, והיא מאטה את מי שהיריב מכניס, חוץ ממי שמעופף או מרחף.",
+}
+SETUP_FACTOR = 1.5      # a setup move counts as this much attacking stat when choosing the main attacker
 RESULT = {"counter": "Counter", "check": "Check"}
 MAX_ANSWERS = 2         # best team members listed per opponent
 MAX_OPP_MOVES = 4       # moves listed per opponent (always the ones named in the matchups)
@@ -64,8 +78,8 @@ def _best_attack(data: GameData, s: PokemonSet) -> str | None:
     return data.moves[best]["name"] if best and value[best] > 0 else None
 
 
-def team_facts(data: GameData, members: list[PokemonSet], style: str | None = None) -> dict:
-    """Everything the model may know about a team (tabs 1 and 2)."""
+def team_facts(data: GameData, members: list[PokemonSet], level: int, style: str | None = None) -> dict:
+    """Everything the explanation may say about a team (tabs 1 and 2). level: the user's level setting."""
     profiles = [make_profile(data, s) for s in members]
     name = {p.key: data.species[p.set.form]["name"] for p in profiles}
     summary = team_summary(data, profiles)
@@ -95,31 +109,35 @@ def team_facts(data: GameData, members: list[PokemonSet], style: str | None = No
         facts["lead"] = {"name": name[setter.key()], "why": "sets_traps", "move": _tagged(data, setter, "hazard")}
     elif piv and piv.pivot:
         facts["lead"] = {"name": name[piv.key], "why": "pivot"}
+        switch = _tagged(data, piv.set, "pivot")
+        if switch:      # a Regenerator pivot may have none
+            facts["lead"]["move"] = switch
     elif members:
-        fast = min(members, key=lambda s: (-s.bs[5], s.key()))
+        fast = min(members, key=lambda s: (-speed(fighter(data, s, level)), s.key()))
         facts["lead"] = {"name": name[fast.key()], "why": "fastest"}
-    # who wins: the attacker with a setup move first, then the highest attacking stat (a stall team may have none)
+    # who wins: the two attackers with the highest attacking stat, setup counted in (a stall team may have none)
     hitters = [p for p in profiles if p.set.role in ATTACKER_ROLES and _best_attack(data, p.set)]
-    if hitters:
-        def rank(p):
-            return (_tagged(data, p.set, "setup") is None, -p.attack, p.key)
-        p = min(hitters, key=rank)
-        facts["main_attacker"] = {"name": name[p.key], "move": _best_attack(data, p.set)}
+
+    def rank(p):
+        return (-p.attack * (SETUP_FACTOR if _tagged(data, p.set, "setup") else 1), p.key)
+    for key, p in zip(("main_attacker", "second_attacker"), sorted(hitters, key=rank)):
+        facts[key] = {"name": name[p.key], "move": _best_attack(data, p.set)}
         setup = _tagged(data, p.set, "setup")
         if setup:
-            facts["main_attacker"]["setup_move"] = setup
+            facts[key]["setup_move"] = setup
     return facts
 
 
-def opponent_facts(data: GameData, a: OpponentAnalysis) -> dict:
+def opponent_facts(data: GameData, a: OpponentAnalysis, level: int) -> dict:
     """team_facts plus the opponents and the matchup results (tab 3). Kept short: the whole request should
     stay around 1,500 tokens, so matchup answers are lists (see SYSTEM_PROMPT for their order)."""
-    facts = team_facts(data, a.team.members)
+    facts = team_facts(data, a.team.members, level)
     del facts["hits_hard"]      # the matchups say this better
 
     def form(s: PokemonSet) -> str:
         return data.species[s.form]["name"]
 
+    facts["opponent_count"] = len(a.opponents)
     facts["opponents"], facts["matchups"] = [], []
     for j, (o, threats) in enumerate(zip(a.opponents, a.threats)):
         winners = sorted((r[j] for r in a.matrix if r[j].label in RESULT),
@@ -454,7 +472,8 @@ def _join(names: list[str]) -> str:
 
 
 def fallback_fields(facts: dict) -> dict[str, str]:
-    """The four fields from Hebrew templates. They pass validate() themselves (tested)."""
+    """The four fields from Hebrew templates: the text the app shows. A new line in a field is shown as one.
+    Every claim is checked against the engine in tests/test_explanation_text.py."""
     team, matchups = facts["team"], facts.get("matchups")
     attackers = [m["name"] for m in team if m["role"] in {ROLE_HE[r] for r in ATTACKER_ROLES}]
     others = [m["name"] for m in team if m["name"] not in attackers]
@@ -464,7 +483,7 @@ def fallback_fields(facts: dict) -> dict[str, str]:
     if matchups:
         idea.append("הקבוצה נבנתה במיוחד נגד היריב הזה.")
     elif facts.get("style"):
-        idea.append(f"זו קבוצה בסגנון {STYLE_HE[facts['style']]}.")
+        idea.append(STYLE_IDEA_HE[facts["style"]])
     if attackers:
         idea.append(f"מי שתוקף: {_join(attackers)}.")
     if others:
@@ -474,25 +493,37 @@ def fallback_fields(facts: dict) -> dict[str, str]:
     ld = facts.get("lead")
     lead = "אפשר לפתוח עם כל אחד מהקבוצה."
     if ld:
-        why = {"sets_traps": f"הוא מניח מלכודות עם {ld.get('move')}, והן פוגעות בכל פוקימון שהיריב מכניס",
-               "pivot": "הוא עמיד, ונוח להחליף ממנו לפוקימון אחר",
-               "fastest": "הוא המהיר ביותר בקבוצה",
-               "beats_most": "הוא מנצח הכי הרבה פוקימונים של היריב אחד על אחד"}[ld["why"]]
-        lead = f"כדאי לפתוח עם {ld['name']}: {why}."
+        why = ld["why"]
+        if why == "sets_traps":
+            reason = TRAP_HE[ld["move"]]
+        elif why == "pivot":
+            reason = (f"הוא עמיד, ועם {ld['move']} הוא יוצא ומכניס במקומו את מי שמתאים." if ld.get("move")
+                      else "הוא עמיד, ונוח להחליף ממנו לפוקימון אחר.")
+        elif why == "fastest":
+            reason = "הוא המהיר ביותר בקבוצה."
+        elif ld["beats"] == facts["opponent_count"]:
+            reason = "הוא מנצח אחד על אחד את כל הפוקימונים של היריב."
+        else:
+            reason = f"הוא מנצח אחד על אחד {ld['beats']} מתוך {facts['opponent_count']} הפוקימונים של היריב."
+        lead = f"כדאי לפתוח עם {ld['name']}: {reason}"
 
     # win
     beats: dict[tuple, list[str]] = {}      # (member, move) -> the opponents it is the best answer to
     for m in matchups or []:
         if m["answers"]:
             beats.setdefault((m["answers"][0][0], m["answers"][0][2]), []).append(m["vs"])
-    main = facts.get("main_attacker")
+    main, second = facts.get("main_attacker"), facts.get("second_attacker")
     if beats:
-        best = sorted(beats.items(), key=lambda kv: -len(kv[1]))[:3]
-        win = " ".join(f"נגד {_join(vs)} שולחים את {name} עם {move}." for (name, move), vs in best)
+        best = sorted(beats.items(), key=lambda kv: -len(kv[1]))
+        win = "\n".join(f"נגד {_join(vs)} שולחים את {name} עם {move}." for (name, move), vs in best)
     elif main:
         win = f"התוקף המרכזי הוא {main['name']}: "
         win += f"הוא מתחזק עם {main['setup_move']} ואז תוקף עם {main['move']}." if main.get("setup_move") \
             else f"הוא תוקף עם {main['move']}."
+        if second and matchups is None:
+            how = (f"שמתחזק עם {second['setup_move']} ואז תוקף עם {second['move']}" if second.get("setup_move")
+                   else f"שתוקף עם {second['move']}")
+            win += f" אם הוא נופל, ממשיכים עם {second['name']}, {how}."
     else:
         win = "הקבוצה מנצחת לאט: היא מחזיקה מעמד ומתישה את היריב."
 
@@ -501,19 +532,30 @@ def fallback_fields(facts: dict) -> dict[str, str]:
     unbeaten = [m["vs"] for m in matchups or [] if not m["answers"]]
     if unbeaten:
         watch.append(f"נגד {_join(unbeaten)} אין בקבוצה מי שמנצח לבד, אז צריך לשלב שני פוקימונים.")
+    only: dict[str, list[str]] = {}         # member -> the opponents nobody else beats
+    for m in matchups or []:
+        if len(m["answers"]) == 1:
+            only.setdefault(m["answers"][0][0], []).append(m["vs"])
+    watch += [f"רק {name} מנצח את {_join(vs)}, אז חשוב לשמור עליו." for name, vs in only.items()]
+    # the answers are sorted Counter first, so a Check in front means there is no Counter
+    no_counter = [m["vs"] for m in matchups or [] if m["answers"] and m["answers"][0][1] == RESULT["check"]]
+    if no_counter:
+        watch.append(f"מול {_join(no_counter)} אף אחד בקבוצה לא נכנס בבטחה, "
+                     "אז מכניסים את מי שמנצח רק אחרי שפוקימון שלכם נפל.")
+    no_weakness = "אין לקבוצה חולשה משותפת גדולה."
     if facts["shared_weaknesses"]:
         w = facts["shared_weaknesses"][0]
         s = f"החולשה הגדולה של הקבוצה היא מהלכי {w['type']} (חלשים: {w['weak']}, עמידים: {w['resist']})."
         if w["resisted_by"]:
             s += f" מול מהלך כזה כדאי להכניס את {' או את '.join(w['resisted_by'][:2])}."
         watch.append(s)
-    else:
-        watch.append("אין לקבוצה חולשה משותפת גדולה.")
-    if facts["no_strong_hit_on"] and not unbeaten:
-        watch.append(f"אף אחד בקבוצה לא פוגע חזק ב-{_join(facts['no_strong_hit_on'][:3])}.")
+    elif matchups is None:
+        watch.append(no_weakness)
+    if facts["no_strong_hit_on"] and matchups is None:
+        watch.append(f"אף אחד בקבוצה לא פוגע חזק בפוקימונים מסוג {_join(facts['no_strong_hit_on'])}.")
     if not facts["speed_control"]:
         watch.append("אין בקבוצה פוקימון מהיר, אז היריב יתקוף בדרך כלל ראשון.")
-    out = {"idea": " ".join(idea), "lead": lead, "win": win, "watch_out": " ".join(watch[:3])}
+    out = {"idea": " ".join(idea), "lead": lead, "win": win, "watch_out": " ".join(watch or [no_weakness])}
     return {f: normalize(t) for f, t in out.items()}
 
 

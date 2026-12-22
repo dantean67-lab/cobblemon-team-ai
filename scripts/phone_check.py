@@ -1,9 +1,9 @@
-"""The whole flow as a phone (412x915, touch) with a fake Groq client. Starts and stops its own server.
+"""The whole flow as a phone (412x915, touch). The fake Groq client is only a guard: nothing should be sent. Starts and stops its own server.
 
     python scripts/phone_check.py        # exit code 1 if anything is wrong; ~30 seconds
 
 Builds a team in all three tabs, copies every export and compares the clipboard with the engine's own export,
-presses the explanation buttons, reloads the page, and looks for page errors, broken images and sideways
+checks that the explanation is there without a press, reloads the page, and looks for page errors, broken images and sideways
 overflow. Screenshots go to reports/screenshots/phone_*.png."""
 import subprocess
 import sys
@@ -80,11 +80,11 @@ def run(page, expected: list[str]) -> None:
         panel.locator('[data-testid="stCode"]').wait_for(timeout=30000)
         check(panel.locator(".poke-card").count() == 6, f"{tab}: 6 cards")
 
-        check(panel.locator(".explain").count() == 0, f"{tab}: no explanation before the press")
-        panel.get_by_role("button", name="הסבר אסטרטגיה").tap()
-        panel.locator(".explain").wait_for(timeout=15000)
+        check(panel.locator(".explain").count() == 1 and "כדאי לפתוח עם" in panel.locator(".explain").inner_text(),
+              f"{tab}: explanation shown without a press")
+        check(panel.get_by_role("button", name="הסבר אסטרטגיה").count() == 0, f"{tab}: no AI button")
         text = panel.inner_text()
-        check("בהצלחה בקרב" in text and "נכתב על ידי AI ונבדק מול נתוני הקבוצה" in text, f"{tab}: AI explanation shown")
+        check("בהצלחה בקרב" not in text and "נכתב על ידי AI" not in text, f"{tab}: no AI text")
         shot(f"{tab}_explanation", panel.locator(".explain"))
 
         copy = panel.locator('[data-testid="stCode"] [data-testid="stElementToolbarButton"] button')

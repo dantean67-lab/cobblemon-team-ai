@@ -1,4 +1,5 @@
-"""The "✨ הסבר אסטרטגיה" button and the explanation box (Stage 3B), under every team."""
+"""The strategy explanation box under every team. The app writes the text itself (engine/explain.fallback_fields).
+The AI text and its "✨ הסבר אסטרטגיה" button are switched off: see AI_EXPLANATION."""
 from __future__ import annotations
 
 import html
@@ -8,11 +9,16 @@ import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
 from engine.data_loader import GameData
-from engine.explain import FIELDS, Explanation, Vocabulary, facts_key, segments
+from engine.explain import FIELDS, Explanation, Vocabulary, facts_key, fallback_fields, segments
 from engine.explain_service import ExplainService
 from engine.groq_client import ask_groq
 
 from .rtl_css import ltr
+
+# False: the automatic text, shown at once; no button, no key, nothing is sent to Groq.
+# True: the button that asks Groq. Off since 2026-12-22: validate() checks names, not claims, and all 5 live
+# answers that were tried had wrong claims or broken Hebrew.
+AI_EXPLANATION = False
 
 BUTTON = "✨ הסבר אסטרטגיה"
 TITLE_HE = {"idea": "💡 הרעיון של הקבוצה", "lead": "🚀 עם מי פותחים", "win": "🏆 איך מנצחים",
@@ -65,17 +71,22 @@ def caption_he(exp: Explanation) -> str:
 
 
 def explanation_html(exp: Explanation, vocab: Vocabulary) -> str:
-    """Escapes everything the model wrote; English names go through the LTR helper (which escapes too)."""
+    """Escapes everything; English names go through the LTR helper (which escapes too). New lines are kept."""
     rows = []
     for f in FIELDS:
-        text = "".join(ltr(part) if english else html.escape(part) for part, english in segments(exp.fields[f], vocab))
+        text = "".join(ltr(part) if english else html.escape(part).replace("\n", "<br>")
+                       for part, english in segments(exp.fields[f], vocab))
         rows.append(f'<div class="ex-row"><div class="ex-title">{TITLE_HE[f]}</div><div>{text}</div></div>')
     return f'<div class="explain rtl">{"".join(rows)}</div>'
 
 
 def render_explanation(data: GameData, tab: str, facts: dict) -> None:
-    """tab: a short unique name for the widget keys. Nothing is sent to Groq without a press."""
+    """tab: a short unique name for the widget keys. Nothing is ever sent to Groq without a press."""
     st.subheader("הסבר אסטרטגיה")
+    if not AI_EXPLANATION:
+        st.markdown(explanation_html(Explanation(fallback_fields(facts)), get_service(data).vocab),
+                    unsafe_allow_html=True)
+        return
     state_key, team = f"explain_{tab}", facts_key(facts)
     if st.button(BUTTON, key=f"explain_btn_{tab}", use_container_width=True):
         with st.spinner("כותב הסבר…"):
